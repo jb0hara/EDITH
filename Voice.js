@@ -1,4 +1,4 @@
-/* E.D.I.T.H. spoken replies + voice picker. Loaded by index.html. */
+/* E.D.I.T.H. spoken replies + voice picker. Loaded by index.html. Also loads agent.js. */
 (function () {
   var ss = window.speechSynthesis;
   var K = { on: "edith-voice-on", v: "edith-voice-name", r: "edith-voice-rate" };
@@ -7,6 +7,7 @@
   function get(k, d) { try { var x = localStorage.getItem(k); return x === null ? d : x; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 
+  /* iOS only lets a page speak after a tap. A silent utterance on the first tap unlocks it. */
   function unlock() {
     if (!ss || armed) return;
     armed = true;
@@ -36,14 +37,16 @@
     var s = String(t || "").trim();
     if (!s) return;
     try {
-      if (ss.speaking || ss.pending) ss.cancel();
+      ss.cancel();
       var u = new SpeechSynthesisUtterance(s), v = pick();
       if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = "en-AU"; }
       u.rate = parseFloat(get(K.r, "1")) || 1;
-      ss.speak(u);
+      u.volume = 1;
+      setTimeout(function () { try { ss.resume(); ss.speak(u); } catch (e) {} }, 120);
     } catch (e) {}
   }
 
+  /* Called by the page for every reply from E.D.I.T.H. */
   window.edithSpeak = function (t) {
     if (!armed || get(K.on, "1") !== "1") return;
     say(t);
@@ -125,4 +128,9 @@
   var view = document.getElementById("view");
   if (view && window.MutationObserver) new MutationObserver(inject).observe(view, { childList: true, subtree: true });
   inject();
+
+  /* Load the relay that sends chat to the helper on the VM. */
+  var a = document.createElement("script");
+  a.src = "agent.js";
+  document.body.appendChild(a);
 })();
