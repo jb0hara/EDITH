@@ -170,7 +170,8 @@ function renderMsgs(){const e=$("msgs");if(!e)return;
  e.scrollTop=e.scrollHeight;}
 function addMsg(r,t,cards){chat.push({r:r,t:t,cards:cards||[]});if(chat.length>60)chat=chat.slice(-60);saveChat();if(tab==="chat")renderMsgs();}
 function refresh(){if(tab==="chat")renderMsgs();else view();}
-function view(){
+let lastTab=null;function view(){const sc=document.querySelector("#view .scroll"),y=sc&&lastTab===tab?sc.scrollTop:0;lastTab=tab;viewRaw();const n=document.querySelector("#view .scroll");if(n&&y)n.scrollTop=y;}
+function viewRaw(){
  const v=$("view");
  if(tab==="chat"){
   v.innerHTML='<div class="chat">'+orbHTML(true)+'<div class="ms" id="msgs" aria-live="polite"></div><div class="ch">'+CHIPS.map(c=>'<button data-q="'+esc(c[1])+'">'+esc(c[0])+'</button>').join("")+'</div>'+
