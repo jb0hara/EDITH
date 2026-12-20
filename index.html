@@ -8,6 +8,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#060a09">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="IMG_0727.png">
+<meta name="apple-mobile-web-app-title" content="E.D.I.T.H.">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -168,7 +172,7 @@ function cardHTML(c){
 function renderMsgs(){const e=$("msgs");if(!e)return;
  e.innerHTML=chat.map(m=>m.r==="u"?'<div class="u">'+esc(m.t)+'</div>':'<div class="a"><b>E.D.I.T.H.</b><p>'+esc(m.t)+'</p>'+(m.cards||[]).map(cardHTML).join("")+'</div>').join("");
  e.scrollTop=e.scrollHeight;}
-function addMsg(r,t,cards){chat.push({r:r,t:t,cards:cards||[]});if(chat.length>60)chat=chat.slice(-60);saveChat();if(tab==="chat")renderMsgs();}
+(function(){var s=document.createElement("script");s.src="Voice.js";document.body.appendChild(s);})();function addMsg(r,t,cards){if(r==="a"&&window.edithSpeak)window.edithSpeak(t);chat.push({r:r,t:t,cards:cards||[]});if(chat.length>60)chat=chat.slice(-60);saveChat();if(tab==="chat")renderMsgs();}
 function refresh(){if(tab==="chat")renderMsgs();else view();}
 let lastTab=null;function view(){const sc=document.querySelector("#view .scroll"),y=sc&&lastTab===tab?sc.scrollTop:0;lastTab=tab;viewRaw();const n=document.querySelector("#view .scroll");if(n&&y)n.scrollTop=y;}
 function viewRaw(){
