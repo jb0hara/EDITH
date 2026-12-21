@@ -70,7 +70,7 @@
       '<label class="fld">Voice<select id="vsel" style="width:100%;background:#0c1412;border:1px solid var(--edge);padding:10px;margin-top:6px;color:inherit"></select></label>' +
       '<label class="fld">Speed <span id="vrv">' + rate.toFixed(2) + '</span><input type="range" id="vrate" min="0.7" max="1.3" step="0.05" value="' + rate + '"></label>' +
       '<div class="bt"><button class="s" id="vtest">Test voice</button></div>' +
-      '<p class="empty">Saved on this device only. For a better voice, download an Enhanced or Premium one in Settings, Accessibility, Spoken Content, Voices, then reopen this page. <span id="vbuild">Voice build 6</span></p></section>';
+      '<p class="empty">Saved on this device only. For a better voice, download an Enhanced or Premium one in Settings, Accessibility, Spoken Content, Voices, then reopen this page. <span id="vbuild">Voice build 10</span></p></section>';
   }
 
   function fill() {

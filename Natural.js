@@ -68,7 +68,7 @@
   function stop() {
     gen++;
     playing.forEach(function (s) { try { s.stop(); } catch (e) {} });
-    playing = []; cursor = 0;
+    playing = []; cursor = 0; generating = false;
   }
 
   function parts(text) {
@@ -93,11 +93,13 @@
     playing.push(src);
   }
 
+  var generating = false;
   function speak(text) {
     if (!tts) return;
     stop();
     var my = gen, list = parts(text), v = voice(), sp = rate();
     audio();
+    generating = true;
     (async function () {
       for (var i = 0; i < list.length; i++) {
         if (my !== gen) return;
@@ -105,12 +107,14 @@
         if (my !== gen) return;
         schedule(a);
       }
-    })().catch(function (e) { setStatus("The natural voice stopped: " + String((e && e.message) || e).slice(0, 80)); });
+      if (my === gen) generating = false;
+    })().catch(function (e) { generating = false; setStatus("The natural voice stopped: " + String((e && e.message) || e).slice(0, 80)); });
   }
 
   window.edithNatural = {
     active: function () { return !!tts && get(K.on, "0") === "1"; },
     speak: speak, stop: stop,
+    busy: function () { return generating || (!!ctx && ctx.currentTime < cursor); },
     isOn: function () { return get(K.on, "0") === "1"; },
     enable: function () { audio(); set(K.on, "1"); return load().then(function () { speak("Hello. I'm E.D.I.T.H."); }); },
     disable: function () { set(K.on, "0"); stop(); setStatus("Off. Using the built-in voice."); refresh(); },
@@ -159,7 +163,7 @@
   var view = document.getElementById("view");
   if (view && window.MutationObserver) new MutationObserver(inject).observe(view, { childList: true, subtree: true });
   inject();
-  (function () { var b = document.getElementById("vbuild"); if (b) b.textContent = "Voice build 6, natural voice script loaded"; })();
+  (function () { var b = document.getElementById("vbuild"); if (b) b.textContent = "Voice build 10, natural voice script loaded"; })();
 
   /* If it was on last time, load it quietly in the background. */
   if (get(K.on, "0") === "1") setTimeout(function () { load().catch(function () {}); }, 1500);
