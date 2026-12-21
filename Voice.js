@@ -41,9 +41,11 @@
   }
 
   function say(t) {
-    if (!ss) return;
     var s = String(t || "").trim();
     if (!s) return;
+    // the natural voice (Natural.js) takes over whenever it has finished loading
+    if (window.edithNatural && window.edithNatural.active()) { if (ss) ss.cancel(); window.edithNatural.speak(s); return; }
+    if (!ss) return;
     try {
       ss.cancel();
       var u = new SpeechSynthesisUtterance(s), v = pick();
@@ -113,7 +115,7 @@
       var was = get(K.on, "1") === "1";
       set(K.on, was ? "0" : "1");
       sw.setAttribute("aria-checked", was ? "false" : "true");
-      if (was && ss) ss.cancel();
+      if (was) { if (ss) ss.cancel(); if (window.edithNatural) window.edithNatural.stop(); }
       return;
     }
     if (t.closest("#vtest")) { unlock(); say("Hello. This is how I sound."); return; }
@@ -138,7 +140,9 @@
   inject();
 
   /* Load the relay that sends chat to the helper on the VM. */
-  var a = document.createElement("script");
-  a.src = "agent.js";
-  document.body.appendChild(a);
+  ["agent.js", "Natural.js"].forEach(function (src) {
+    var a = document.createElement("script");
+    a.src = src;
+    document.body.appendChild(a);
+  });
 })();
