@@ -161,6 +161,7 @@
   var view = document.getElementById("view");
   if (view && window.MutationObserver) new MutationObserver(inject).observe(view, { childList: true, subtree: true });
   inject();
+  (function () { var b = document.getElementById("vbuild"); if (b) b.textContent = "Voice build 5, natural voice script loaded"; })();
 
   /* If it was on last time, load it quietly in the background. */
   if (get(K.on, "0") === "1") setTimeout(function () { load().catch(function () {}); }, 1500);
