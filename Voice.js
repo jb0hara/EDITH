@@ -24,6 +24,14 @@
     var all = voices(), n = get(K.v, "");
     var m = all.filter(function (v) { return v.name === n; })[0];
     if (m) return m;
+    // no voice chosen yet: prefer a calm Enhanced or Premium English voice if one is installed
+    var good = all.filter(function (v) { return /premium|enhanced/i.test(v.name) && /^en/i.test(v.lang); });
+    var want = ["Catherine", "Serena", "Kate", "Karen", "Stephanie", "Ava", "Zoe", "Samantha"];
+    for (var j = 0; j < want.length; j++) {
+      var g = good.filter(function (v) { return v.name.indexOf(want[j]) === 0; })[0];
+      if (g) return g;
+    }
+    if (good.length) return good[0];
     var pref = ["en-AU", "en-GB", "en-US"];
     for (var i = 0; i < pref.length; i++) {
       var f = all.filter(function (v) { return norm(v.lang) === pref[i]; })[0];

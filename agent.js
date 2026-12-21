@@ -11,12 +11,12 @@
       { status: 200, headers: { "Content-Type": "application/json" } });
   }
 
-  function ask(d, text) {
+  function ask(d, text, kind) {
     var user = d.auth.currentUser;
     if (!user) return Promise.resolve("Please sign in first, in Settings.");
     if (!text) return Promise.resolve("I didn't catch that.");
     return d.F.addDoc(d.F.collection(d.db, "users", user.uid, "requests"),
-      { text: String(text).slice(0, 4000), status: "pending", createdAt: d.F.serverTimestamp() })
+      Object.assign({ text: String(text).slice(0, kind === "json" ? 12000 : 4000), status: "pending", createdAt: d.F.serverTimestamp() }, kind === "json" ? { kind: "json" } : {}))
       .then(function (ref) {
         return new Promise(function (resolve) {
           var done = false, un = null;
@@ -50,12 +50,13 @@
     window.fetch = function (url, opts) {
       var u = typeof url === "string" ? url : (url && url.url) || "";
       if (u.indexOf(MAGIC) !== 0) return origFetch(url, opts);
-      var text = "";
+      var text = "", kind = "";
       try {
         var b = JSON.parse(opts.body);
         text = b.messages[b.messages.length - 1].content;
+        kind = b.kind || "";
       } catch (e) {}
-      return ask(d, text).then(reply, function (e) { return reply(String((e && e.message) || e)); });
+      return ask(d, text, kind).then(reply, function (e) { return reply(String((e && e.message) || e)); });
     };
   }
   window.edithAgentInstall = install;

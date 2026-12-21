@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>E.D.I.T.H. Calendar</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#060a09">
+<link rel="manifest" href="calendar.webmanifest">
+<link rel="apple-touch-icon" href="IMG_0727.png">
+<meta name="apple-mobile-web-app-title" content="E.D.I.T.H. Calendar">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#060a09;--panel:#0a100e;--line:#1a2f28;--edge:#2a4a40;--ink:#dcf6ec;--dim:#8fb3a5;--accent:#2ee8a6;--warn:#ffb347;--ok:#b6ff7a;--danger:#ff7b70;
+--display:"Exo 2","Segoe UI",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{-webkit-text-size-adjust:100%;font:400 16px/1.45 var(--body);background:radial-gradient(ellipse 70% 28% at 50% 0,rgba(46,232,166,.1),transparent 70%),var(--bg);
+ padding:env(safe-area-inset-top) 16px calc(var(--cp,150px) + 16px)}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
+button:hover:not(:disabled){filter:brightness(1.15)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:980px;margin:0 auto;display:grid;gap:14px;padding-top:14px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;font:500 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.top b{font-family:var(--display);font-weight:600;color:var(--accent);letter-spacing:.2em}
+.st{border:1px solid var(--edge);background:none;color:var(--ok);padding:4px 10px;font:500 12px var(--mono);letter-spacing:.05em;text-transform:none}
+.st.warn{color:var(--warn)}
+h1{margin:0;font:600 clamp(26px,6vw,38px)/1 var(--display);letter-spacing:.01em}
+h1 span{color:var(--dim);font-weight:500}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.b{background:none;border:1px solid var(--edge);padding:0 12px;min-height:44px;font-weight:500}
+.b.p{background:var(--accent);color:#031510;border-color:var(--accent)}
+.b.d{color:var(--danger)}.b.d.arm{background:var(--danger);color:#10100e;border-color:var(--danger)}
+.ib{width:44px;padding:0;display:grid;place-items:center}
+.seg{display:inline-flex;border:1px solid var(--edge)}
+.seg button{border:0;background:none;min-height:44px;padding:0 12px;color:var(--dim);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--accent);color:#031510}
+.cal{background:var(--panel);border:1px solid var(--line)}
+.dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.dow{border-bottom:1px solid var(--line)}
+.dow div{padding:8px 6px;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.day{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:none;text-align:left;padding:5px;min-height:92px;min-width:0;display:flex;flex-direction:column;gap:3px}
+.day:nth-child(7n){border-right:0}
+.day.out{color:var(--dim);background:rgba(255,255,255,.02)}
+.day .n{font:500 13px var(--mono);width:26px;height:26px;display:grid;place-items:center;border-radius:50%}
+.day.today .n{background:var(--accent);color:#031510}
+.day.sel{box-shadow:inset 0 0 0 2px var(--accent)}
+.chip{font-size:12px;line-height:1.25;padding:2px 6px;background:rgba(46,232,166,.13);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;border-left:2px solid var(--accent)}
+.chip b{font:500 11px var(--mono);color:var(--accent);margin-right:4px}
+.more{font-size:11px;color:var(--dim);padding-left:6px}
+.dots{display:none;gap:3px;justify-content:center;flex-wrap:wrap}.dots i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.wrow{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%}
+.wrow.sel{background:rgba(46,232,166,.08)}
+.wd{font:600 15px var(--display)}.wd small{display:block;font:500 12px var(--mono);color:var(--dim);margin-top:3px}
+.we{display:grid;gap:6px;min-width:0}.free{color:var(--dim);font-size:13px}
+.ag{display:grid;gap:10px}
+.agh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h2{margin:0;font:600 20px/1.15 var(--display)}
+.item{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:var(--panel);border:1px solid var(--line);padding:12px 14px;width:100%}
+.item:hover{border-color:var(--accent)}.item.flash{animation:fl 1.4s ease-out}
+@keyframes fl{from{box-shadow:0 0 0 4px var(--accent)}to{box-shadow:0 0 0 0 transparent}}
+.item .t{font:500 13px var(--mono);color:var(--accent)}.item .nm{font-weight:500;overflow-wrap:anywhere}.item .go{color:var(--dim);font-size:12px}
+.empty{color:var(--dim);padding:16px;border:1px dashed var(--edge)}
+.ev{display:grid;gap:12px;padding:14px}
+.ev input[type=search]{flex:1 1 200px;min-width:0;background:#0c1412;border:1px solid var(--edge);padding:0 12px;height:44px;font-size:16px}
+.grp{display:grid;gap:8px}.grp h4{margin:0;font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.cmp{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(6,10,9,.9);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.cin{max-width:980px;margin:0 auto;display:grid;gap:8px}
+.msgs{display:flex;flex-direction:column;gap:6px;max-height:22vh;overflow-y:auto}
+.m{max-width:85%;padding:8px 12px;font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.u{align-self:flex-end;background:var(--accent);color:#031510}.m.a{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
+.ex{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.ex button{flex:none;border:1px solid var(--edge);background:none;border-radius:999px;padding:4px 10px;font-size:12.5px;color:var(--dim)}
+form.say{display:flex;gap:8px;align-items:center;background:#0c1412;border:1px solid var(--edge);padding:6px 6px 6px 14px}
+form.say:focus-within{border-color:var(--accent)}
+form.say input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:16px;padding:8px 0}
+.sd{flex:none;width:44px;height:44px;border:0;background:var(--accent);color:#031510;display:grid;place-items:center}
+.hint{font-size:12.5px;color:var(--dim);min-height:1.2em}.hint.err{color:var(--danger)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--cp,150px) + 10px);z-index:6;width:min(560px,calc(100% - 32px));background:var(--ink);color:#031510;padding:12px 14px;display:flex;gap:12px;align-items:center}
+.toast p{margin:0;flex:1;font-size:14px}.toast button{background:none;border:1px solid #031510;padding:5px 10px;font-weight:500;color:#031510}
+dialog{border:1px solid var(--edge);padding:0;width:min(460px,calc(100% - 32px));background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.sheet{display:grid;gap:14px;padding:20px}.sheet h3{margin:0;font:600 20px var(--display)}
+.f{display:grid;gap:5px}.f label,.lb{font:500 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.f input[type=text],.f input[type=date],.f input[type=time],.f textarea{background:#0c1412;border:1px solid var(--edge);padding:10px 12px;font-size:16px;width:100%;min-width:0}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ck{display:flex;align-items:center;gap:8px}.ck input{width:18px;height:18px;accent-color:var(--accent)}
+.acts{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}.acts .r{display:flex;gap:8px}
+@media(max-width:640px){.day{min-height:56px;align-items:center}.day .chip,.day .more{display:none}.dots{display:flex}.dow div{text-align:center;padding:8px 0}.item{grid-template-columns:76px minmax(0,1fr) auto}.wrow{grid-template-columns:68px minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top"><span><a href="./" style="color:inherit;text-decoration:none"><b>E.D.I.T.H.</b></a> · Calendar</span><button class="st warn" id="link">Local only</button></div>
+ <h1 id="label"></h1>
+ <div class="ctrls">
+  <button class="b ib" id="prev" aria-label="Previous"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="b" id="today">Today</button>
+  <button class="b ib" id="next" aria-label="Next"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div class="seg" role="group" aria-label="View"><button id="vm" aria-pressed="true">Month</button><button id="vw" aria-pressed="false">Week</button><button id="vl" aria-pressed="false">Events</button></div>
+ </div>
+ <section class="cal" id="cal" aria-label="Calendar"></section>
+ <section class="ag" id="ag" aria-live="polite"><div class="agh"><h2 id="dt"></h2><button class="b" id="addm">+ Add event</button></div><div class="ag" id="dl"></div></section>
+</div>
+
+<div class="toast" id="toast" hidden role="status"><p id="tt"></p><button id="tu">Undo</button></div>
+
+<div class="cmp" id="cmp"><div class="cin">
+ <div class="msgs" id="msgs" aria-live="polite" hidden></div>
+ <div class="ex" id="ex"><button type="button">Dentist Thursday 2pm to 3pm</button><button type="button">Lunch with Sam tomorrow at 12:30</button><button type="button">Holiday 28th to 31st</button><button type="button">What's on this week?</button></div>
+ <form class="say" id="say" autocomplete="off"><input id="q" enterkeyhint="send" aria-label="Describe an event" placeholder="Add, find or remove events"><button class="sd" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+ <div class="hint" id="hint">Simple mode: I understand dates, times and ranges like “Monday to Friday”.</div>
+</div></div>
+
+<dialog id="ed"><form class="sheet" id="edf" method="dialog">
+ <h3 id="edh">Edit event</h3>
+ <div class="f"><label for="et">Title</label><input id="et" type="text" required></div>
+ <div class="f"><label for="edd">Date</label><input id="edd" type="date" required></div>
+ <label class="ck"><input id="ead" type="checkbox"> All day</label>
+ <div class="r2" id="etm"><div class="f"><label for="es">Starts</label><input id="es" type="time"></div><div class="f"><label for="ee">Ends</label><input id="ee" type="time"></div></div>
+ <div class="acts"><button type="button" class="b d" id="edel">Delete</button><div class="r"><button type="button" class="b" id="ecan">Cancel</button><button type="submit" class="b p">Save</button></div></div>
+</form></dialog>
+
+<dialog id="cfg"><div class="sheet">
+ <h3>Connection and brain</h3>
+ <p class="hint" id="cfgmsg" style="margin:0"></p>
+ <label class="ck"><input id="smart" type="checkbox"> Use E.D.I.T.H.’s brain for requests (needs the VM helper running)</label>
+ <div class="f" id="cfgbox"><label for="fbc">Firebase config snippet</label><textarea id="fbc" rows="4" placeholder="const firebaseConfig = { apiKey: ..."></textarea></div>
+ <div class="acts"><button class="b" id="cfgx">Close</button><div class="r"><button class="b" id="cfgout">Sign out</button><button class="b" id="cfgsave">Save config</button><button class="b p" id="cfgin">Sign in with Google</button></div></div>
+</div></dialog>
+
+<script type="module">
+import {MONTHS,DOW,ymd,fromYmd,addDays,startOfDay,toMin,fromMin,fmtTime,timeLabel,longDate,createStore,calendarRequest} from "./cal-core.js";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;};
+const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
+const state={sel:startOfDay(new Date()),view:ls("edith-cal-view")||"month",flash:null,q:"",past:false};
+let fs=null,sync="off",msgs=[];
+const store=createStore(()=>render(),()=>setLink("Sync error"));
+
+function setLink(m){const b=$("link");b.textContent=m||(sync==="on"?"Synced":sync==="out"?"Sign in":"Local only");b.className="st"+(sync==="on"&&!m?"":" warn");}
+function hint(t,err){const h=$("hint");h.textContent=t;h.className="hint"+(err?" err":"");}
+let tt,undo;
+function toast(t,u){$("tt").textContent=t;undo=u;$("tu").hidden=!u;$("toast").hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$("toast").hidden=true;},6000);}
+$("tu").onclick=()=>{$("toast").hidden=true;if(undo)undo();undo=null;};
+
+/* ---------- rendering ---------- */
+function render(){
+ const sel=state.sel,tk=ymd(new Date()),sk=ymd(sel),cal=$("cal"),list=state.view==="list";
+ $("vm").setAttribute("aria-pressed",state.view==="month");$("vw").setAttribute("aria-pressed",state.view==="week");$("vl").setAttribute("aria-pressed",list);
+ $("ag").hidden=list;["prev","next","today"].forEach(i=>{$(i).hidden=list;});
+ if(list){renderEvents(cal);return;}
+ if(state.view==="month"){
+  $("label").innerHTML=MONTHS[sel.getMonth()]+" <span>"+sel.getFullYear()+"</span>";
+  const first=new Date(sel.getFullYear(),sel.getMonth(),1),start=addDays(first,-first.getDay()),weeks=Math.ceil((first.getDay()+new Date(sel.getFullYear(),sel.getMonth()+1,0).getDate())/7);
+  let h='<div class="dow">'+DOW.map(d=>"<div>"+d+"</div>").join("")+'</div><div class="grid">';
+  for(let i=0;i<weeks*7;i++){const d=addDays(start,i),k=ymd(d),ev=store.on(k);
+   const c=["day",d.getMonth()!==sel.getMonth()&&"out",k===tk&&"today",k===sk&&"sel"].filter(Boolean).join(" ");
+   h+='<button class="'+c+'" data-date="'+k+'" aria-label="'+longDate(d)+", "+ev.length+' events"><span class="n">'+d.getDate()+"</span>"+
+    ev.slice(0,3).map(e=>'<span class="chip">'+(e.start?"<b>"+fmtTime(e.start)+"</b>":"")+esc(e.title)+"</span>").join("")+(ev.length>3?'<span class="more">+'+(ev.length-3)+" more</span>":"")+
+    (ev.length?'<span class="dots">'+ev.slice(0,4).map(()=>"<i></i>").join("")+"</span>":"")+"</button>";}
+  cal.innerHTML=h+"</div>";
+ }else{
+  const ws=addDays(sel,-sel.getDay()),we=addDays(ws,6);
+  $("label").innerHTML=ws.getMonth()===we.getMonth()?MONTHS[ws.getMonth()].slice(0,3)+" "+ws.getDate()+"–"+we.getDate()+" <span>"+we.getFullYear()+"</span>":MONTHS[ws.getMonth()].slice(0,3)+" "+ws.getDate()+" – "+MONTHS[we.getMonth()].slice(0,3)+" "+we.getDate()+" <span>"+we.getFullYear()+"</span>";
+  let h="";
+  for(let i=0;i<7;i++){const d=addDays(ws,i),k=ymd(d),ev=store.on(k);
+   h+='<button class="wrow'+(k===sk?" sel":"")+'" data-date="'+k+'"><span class="wd">'+DOW[i]+"<small>"+MONTHS[d.getMonth()].slice(0,3)+" "+d.getDate()+(k===tk?" · today":"")+'</small></span><span class="we">'+
+    (ev.length?ev.map(e=>'<span class="chip" data-id="'+e.id+'"><b>'+(e.start?fmtTime(e.start):"All day")+"</b>"+esc(e.title)+"</span>").join(""):'<span class="free">Free</span>')+"</span></button>";}
+  cal.innerHTML=h;
+ }
+ $("dt").textContent=sk===tk?"Today · "+longDate(sel):longDate(sel);
+ const ev=store.on(sk);
+ $("dl").innerHTML=ev.length?ev.map(itemHTML).join(""):'<div class="empty">Nothing scheduled. Type below, like “meeting with Alex at 3pm”.</div>';
+ state.flash=null;
+}
+const itemHTML=e=>'<button class="item'+(e.id===state.flash?" flash":"")+'" data-id="'+e.id+'"><span class="t">'+timeLabel(e)+'</span><span class="nm">'+esc(e.title)+'</span><span class="go">Change</span></button>';
+function renderEvents(cal){
+ $("label").textContent="All events";
+ const tk=ymd(new Date()),q=state.q.trim().toLowerCase();
+ const all=store.all().filter(e=>(state.past?e.date<tk:e.date>=tk)&&(!q||e.title.toLowerCase().includes(q)))
+  .sort((a,b)=>(a.date<b.date?-1:a.date>b.date?1:0)*(state.past?-1:1)||(a.start?toMin(a.start):-1)-(b.start?toMin(b.start):-1));
+ const g=new Map();all.forEach(e=>{if(!g.has(e.date))g.set(e.date,[]);g.get(e.date).push(e);});
+ let body="";for(const[k,ev]of g){const d=fromYmd(k);body+='<div class="grp"><h4>'+esc(k===tk?"Today · "+longDate(d):longDate(d)+(d.getFullYear()!==new Date().getFullYear()?", "+d.getFullYear():""))+"</h4>"+ev.map(itemHTML).join("")+"</div>";}
+ if(!body)body='<div class="empty">'+(q?"No events match that search.":state.past?"No past events.":"No upcoming events. Type below to add one.")+"</div>";
+ if(!cal.querySelector(".ev")){
+  cal.innerHTML='<div class="ev"><div class="ctrls"><input id="evq" type="search" placeholder="Search events" aria-label="Search events"><div class="seg"><button id="evu" type="button">Upcoming</button><button id="evp" type="button">Past</button></div></div><div class="ag" id="evl"></div></div>';
+  $("evq").value=state.q;
+  $("evq").addEventListener("input",e=>{state.q=e.target.value;render();});
+  $("evu").onclick=()=>{state.past=false;render();};$("evp").onclick=()=>{state.past=true;render();};}
+ $("evu").setAttribute("aria-pressed",!state.past);$("evp").setAttribute("aria-pressed",state.past);$("evl").innerHTML=body;
+}
+$("cal").addEventListener("click",e=>{
+ const chip=e.target.closest("[data-id]"),cell=e.target.closest("[data-date]");
+ if(chip){openEd(store.get(chip.dataset.id));return;}
+ if(cell){state.sel=fromYmd(cell.dataset.date);render();if(state.view==="month"&&innerWidth<=640)$("ag").scrollIntoView({behavior:"smooth",block:"start"});}});
+$("dl").addEventListener("click",e=>{const i=e.target.closest("[data-id]");if(i)openEd(store.get(i.dataset.id));});
+$("prev").onclick=()=>{state.sel=state.view==="month"?new Date(state.sel.getFullYear(),state.sel.getMonth()-1,1):addDays(state.sel,-7);render();};
+$("next").onclick=()=>{state.sel=state.view==="month"?new Date(state.sel.getFullYear(),state.sel.getMonth()+1,1):addDays(state.sel,7);render();};
+$("today").onclick=()=>{state.sel=startOfDay(new Date());render();};
+const setView=v=>{state.view=v;ls("edith-cal-view",v);render();};
+$("vm").onclick=()=>setView("month");$("vw").onclick=()=>setView("week");$("vl").onclick=()=>setView("list");
+
+/* ---------- editor ---------- */
+const ed=$("ed");let cur=null,dur=60;
+function openEd(ev){if(!ev)return;cur=ev;
+ $("edh").textContent=ev.id?"Edit event":"New event";$("et").value=ev.title||"";$("edd").value=ev.date;$("ead").checked=!ev.start;
+ $("es").value=ev.start||"09:00";$("ee").value=ev.end||"10:00";$("etm").hidden=!ev.start;$("edel").hidden=!ev.id;$("edel").classList.remove("arm");$("edel").textContent="Delete";
+ dur=ev.start&&ev.end&&toMin(ev.end)>toMin(ev.start)?toMin(ev.end)-toMin(ev.start):60;
+ if(ed.showModal)ed.showModal();else ed.setAttribute("open","");}
+const closeEd=()=>{if(ed.open)ed.close();cur=null;};
+$("ead").onchange=()=>{$("etm").hidden=$("ead").checked;};
+$("es").onchange=()=>{const s=$("es").value;if(s)$("ee").value=fromMin(Math.min(toMin(s)+dur,1439));};
+$("ee").onchange=()=>{const s=$("es").value,e=$("ee").value;if(s&&e&&toMin(e)>toMin(s))dur=toMin(e)-toMin(s);};
+$("ecan").onclick=closeEd;
+$("edf").addEventListener("submit",e=>{e.preventDefault();if(!cur)return;
+ const title=$("et").value.trim()||"Event",date=$("edd").value;if(!date)return;
+ const all=$("ead").checked;let start=all?null:($("es").value||null),end=all||!start?null:($("ee").value||null);
+ if(start&&end&&toMin(end)<=toMin(start))end=fromMin(Math.min(toMin(start)+60,1439));
+ const isNew=!cur.id,saved=store.save({id:cur.id,title,date,start,end});closeEd();state.sel=fromYmd(date);state.flash=saved.id;render();toast(isNew?"Added “"+title+"”":"Saved “"+title+"”");});
+$("edel").onclick=()=>{const b=$("edel");if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="Tap again to delete";return;}
+ const ev=store.get(cur.id);closeEd();if(!ev)return;store.remove(ev.id);toast("Deleted “"+ev.title+"”",()=>store.save(ev));};
+$("addm").onclick=()=>openEd({id:null,title:"",date:ymd(state.sel),start:"09:00",end:"10:00"});
+
+/* ---------- say-it box ---------- */
+let turns=[],busy=false;
+const smartOn=()=>ls("edith-cal-smart")==="1"&&sync==="on";
+function paint(){const m=$("msgs");m.hidden=false;$("ex").hidden=true;
+ m.innerHTML=msgs.map(x=>'<div class="m '+x.r+'">'+esc(x.t)+"</div>").join("")+(busy?'<div class="m a" style="color:var(--dim)">Thinking…</div>':"");m.scrollTop=m.scrollHeight;}
+function say(role,t){msgs.push({r:role,t});msgs=msgs.slice(-6);paint();}
+async function handle(text){
+ text=text.trim();if(!text||busy)return;$("q").value="";say("u",text);
+ busy=true;$("say").querySelector(".sd").disabled=true;if(smartOn())paint();
+ let r;try{r=await calendarRequest(store,text,{smart:smartOn(),turns});}catch(e){r={reply:"Something went wrong with that request."};}
+ busy=false;$("say").querySelector(".sd").disabled=false;
+ turns.push({role:"user",content:text},{role:"assistant",content:r.reply});turns=turns.slice(-8);
+ if(r.form)openEd({id:null,title:r.form.title,date:ymd(state.sel),start:null,end:null});
+ say("a",r.reply);
+ if(r.touched&&r.touched.length){const f=r.touched.slice().sort((a,b)=>a.date.localeCompare(b.date))[0];state.sel=fromYmd(f.date);state.flash=f.id;render();toast(r.reply,r.undo);}}
+$("say").addEventListener("submit",e=>{e.preventDefault();handle($("q").value);});
+$("ex").addEventListener("click",e=>{const b=e.target.closest("button");if(b){$("q").value=b.textContent;$("q").focus();}});
+
+/* ---------- connection ---------- */
+const cfgd=$("cfg");
+function openCfg(msg){$("cfgmsg").textContent=msg||"";$("smart").checked=ls("edith-cal-smart")==="1";$("cfgbox").hidden=sync!=="off";$("cfgsave").hidden=sync!=="off";$("cfgout").hidden=sync!=="on";$("cfgin").hidden=sync!=="out";
+ if(cfgd.showModal)cfgd.showModal();else cfgd.setAttribute("open","");}
+$("smart").onchange=()=>{ls("edith-cal-smart",$("smart").checked?"1":"0");hint($("smart").checked?"Smart mode on. Requests go to E.D.I.T.H.’s brain, and fall back to simple mode if it isn’t running.":"Simple mode: I understand dates, times and ranges like “Monday to Friday”.");};
+$("cfgout").onclick=()=>{if(fs){fs.signOut(fs.auth);cfgd.close();}};
+$("cfgx").onclick=()=>cfgd.close();
+$("cfgsave").onclick=()=>{const t=$("fbc").value,c={};["apiKey","authDomain","projectId","appId"].forEach(k=>{const m=t.match(new RegExp(k+"\\s*:\\s*[\"']([^\"']+)[\"']"));if(m)c[k]=m[1];});
+ if(Object.keys(c).length<4){$("cfgmsg").textContent="I couldn’t find all four values. Paste the whole snippet from Firebase.";return;}ls("edith-fb-config",JSON.stringify(c));location.reload();};
+$("cfgin").onclick=async()=>{if(!fs)return;try{await fs.signInWithPopup(fs.auth,new fs.GoogleAuthProvider());cfgd.close();}catch(e){try{await fs.signInWithRedirect(fs.auth,new fs.GoogleAuthProvider());}catch(e2){$("cfgmsg").textContent="Sign-in failed. If you opened this from the Home Screen, try signing in once in Safari at this same address, then come back.";}}};
+$("link").onclick=()=>openCfg(sync==="off"?"Paste your Firebase config once on this device to sync with E.D.I.T.H.":sync==="on"?"Signed in. Events sync with E.D.I.T.H.":"");
+
+new ResizeObserver(()=>document.documentElement.style.setProperty("--cp",$("cmp").offsetHeight+"px")).observe($("cmp"));
+render();setLink();
+
+let CONFIG=null;try{CONFIG=JSON.parse(ls("edith-fb-config")||"null");}catch(e){}
+if(CONFIG&&CONFIG.apiKey){try{
+ const[A,Au,F]=await Promise.all([import(SDK+"firebase-app.js"),import(SDK+"firebase-auth.js"),import(SDK+"firebase-firestore.js")]);
+ // reuse the app if the page already started one with the same config
+ const app=A.getApps().length?A.getApp():A.initializeApp(CONFIG),auth=Au.getAuth(app),db=F.getFirestore(app);
+ fs={auth,db,doc:F.doc,setDoc:F.setDoc,deleteDoc:F.deleteDoc,collection:F.collection,onSnapshot:F.onSnapshot,signInWithPopup:Au.signInWithPopup,signInWithRedirect:Au.signInWithRedirect,GoogleAuthProvider:Au.GoogleAuthProvider,signOut:Au.signOut};
+ sync="out";setLink();
+ Au.onAuthStateChanged(auth,u=>{if(!u){sync="out";setLink();store.attach(null,null);return;}sync="on";setLink();store.attach(fs,u);});
+}catch(e){hint("Couldn’t reach Firebase. Showing events saved on this device.",true);}}
+</script>
+<script src="agent.js"></script>
+</body>
+</html>

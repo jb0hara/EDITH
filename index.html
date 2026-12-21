@@ -137,7 +137,7 @@ const TABS=[["chat","Chat",'<svg width="22" height="22" viewBox="0 0 24 24" fill
 const MIC='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const ARROW='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const CHIPS=[["Inbox summary","summarise my inbox"],["Today’s agenda","what’s on today"],["Lights off","lights off"]];
-let tab="chat",open=null,sync="off",user=null,fs=null,unsub=null,rec=null,status="Standing by",linkMsg=null,chat=[];
+let tab="chat",open=null,sync="off",user=null,fs=null,unsub=null,rec=null,status="Standing by",linkMsg=null,chat=[],CAL=null,cstore=null,calTurns=[];
 const DEF={lights:{"Living room":true,"Bedroom":false,"Desk":true},vol:40,playing:false,alarms:["6:30 am"],reminders:["Pick up repeat prescription"],
 tasks:[{id:1,t:"Compare flight prices to Sydney for Friday",s:"run"},{id:2,t:"Rebook Saturday dinner at a table for four",s:"need"},{id:3,t:"Summarise this week’s unread newsletters",s:"done"}],
 mail:[{id:1,from:"Parcel Courier",sub:"Your parcel arrives today",body:"Delivery window 1–5 pm. Someone needs to be home to sign.",unread:true,draft:"Thanks, I’ll be home from 1 pm. Please leave it with the neighbour at number 4 if I miss you.",sent:false},
@@ -186,7 +186,10 @@ function viewRaw(){
   let h='<div class="scroll">'+orbHTML(false);
   h+='<div class="ro"><span><i>Link</i><b>'+esc(linkMsg||linkLabel().toLowerCase())+'</b></span><span><i>Brain</i><b>'+(ls("edith-brain-url")?"set":"none")+'</b></span><span><i>Awaiting you</i><b>'+need.length+'</b></span><span><i>Running</i><b>'+run+'</b></span></div>';
   h+='<div class="dg">';
-  h+='<section class="pn"><h3>Today (sample)</h3><div class="wx"><b>29°</b><span>Partly cloudy · High 32° · 20% rain</span></div>'+EVENTS.map(e=>'<div class="r"><span class="t">'+e[0]+'</span><span class="g">'+e[1]+'<small>'+e[2]+'</small></span></div>').join("")+'</section>';
+  const tev=cstore?cstore.on(CAL.ymd(new Date())):null;
+  h+='<section class="pn"><h3>Today</h3><div class="wx"><b>29°</b><span>Partly cloudy · High 32° · 20% rain (sample weather)</span></div>'+
+   (tev?(tev.length?tev.map(e=>'<div class="r"><span class="t">'+CAL.timeLabel(e)+'</span><span class="g">'+esc(e.title)+'</span></div>').join(""):'<p class="empty">Nothing scheduled. Say “add dentist Thursday 2pm”.</p>'):EVENTS.map(e=>'<div class="r"><span class="t">'+e[0]+'</span><span class="g">'+e[1]+'<small>'+e[2]+'</small></span></div>').join(""))+
+   '<div class="r"><span class="g"><small>'+(cstore?(cstore.synced?"Synced with your calendar":"Calendar is saved on this device until you sign in"):"Sample events")+'</small></span><button class="s" data-act="opencal">Open calendar</button></div></section>';
   h+='<section class="pn"><h3>Awaiting you</h3>'+(need.length?need.map(t=>'<div class="r"><span class="g">'+esc(t.t)+'</span><span class="acts"><button class="p" data-act="ok" data-id="'+t.id+'">Approve</button><button class="s" data-act="no" data-id="'+t.id+'">Decline</button></span></div>').join(""):'<p class="empty">Nothing is waiting for you.</p>')+'</section>';
   h+='<section class="pn"><h3>Inbox (sample)</h3>'+S.mail.map(m=>{const o=open===m.id;let b='<div class="r" style="align-items:flex-start"><span class="g">'+(m.unread?'<span class="dot" title="Unread"></span>':'')+'<b>'+esc(m.from)+'</b> · '+esc(m.sub)+'<small>'+esc(m.body)+'</small>';
    if(m.sent)b+='<small style="color:var(--ok)">Reply approved (sample: nothing was sent)</small>';
@@ -199,18 +202,27 @@ function viewRaw(){
   const L={run:["Running","run"],done:["Done","done"],no:["Declined","need"]};
   h+='<section class="pn"><h3>Agent queue</h3>'+(rest.length?rest.map(t=>{const l=L[t.s];return '<div class="r"><span class="g">'+esc(t.t)+'</span><span class="tg '+l[1]+'">'+l[0]+'</span></div>';}).join(""):'<p class="empty">No tasks. Say “find flights to Sydney”.</p>')+'</section>';
   h+='</div>';
-  h+='<p class="note">Email, calendar, weather and smart-home panels are sample data. Reminders, alarms, tasks and light settings sync between your devices once you sign in.</p></div>';
+  h+='<p class="note">Email, weather and smart-home panels are sample data. Your calendar is real. Reminders, alarms, tasks and light settings sync between your devices once you sign in.</p></div>';
   v.innerHTML=h;return;}
  const st={off:"Not set up. Running local-only on this device.",out:"Firebase is ready. Sign in to sync your devices.",on:"Signed in as "+(user&&user.email?esc(user.email):"you")+". Syncing."}[sync];
  v.innerHTML='<div class="scroll"><div class="dg">'+
   '<section class="pn"><h3>Account and sync</h3><div class="r"><span class="g">'+st+'</span>'+(sync==="out"?'<button class="p" data-act="signin">Sign in with Google</button>':'')+(sync==="on"?'<button class="s" data-act="signout">Sign out</button>':'')+'</div></section>'+
   '<section class="pn"><h3>Firebase connection</h3><label class="fld">Paste the config snippet from Firebase<textarea id="fbcfg" rows="4" placeholder="const firebaseConfig = { apiKey: ..." aria-label="Firebase config"></textarea></label><button class="p" data-act="savefb">Save and reload</button><p class="empty">'+(sync==="off"?"Not connected yet.":"Connected.")+' Saved on this device only. Do this once on each device.</p></section>'+
   '<section class="pn"><h3>Brain (optional)</h3><label class="fld">Server URL<input id="burl" value="'+esc(ls("edith-brain-url")||"")+'" placeholder="https://your-server.example.com" inputmode="url"></label><label class="fld">API key<input id="bkey" type="password" value="'+esc(ls("edith-brain-key")||"")+'" autocomplete="off"></label><button class="p" data-act="savebrain">Save</button><p class="empty">Saved on this device only. With a URL set, commands go to its /v1/chat/completions endpoint. Leave empty to use the built-in sample replies.</p></section>'+
+  '<section class="pn"><h3>Calendar</h3><div class="r"><span class="g">Use E.D.I.T.H.’s brain for calendar requests<small>'+(ls("edith-cal-smart")==="1"?"On. Needs the VM helper, and falls back to simple mode.":"Off. Simple mode understands dates, times and ranges.")+'</small></span><button class="s" data-act="togglesmart">'+(ls("edith-cal-smart")==="1"?"Turn off":"Turn on")+'</button></div></section>'+
   '<section class="pn"><h3>Chat history</h3><p class="empty">Your conversation is kept on this device only and does not sync.</p><button class="s" data-act="clearchat">Clear chat</button></section></div></div>';}
 async function brain(text){const u=ls("edith-brain-url"),k=ls("edith-brain-key");
  try{const r=await fetch(u.replace(/\/$/,"")+"/v1/chat/completions",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},k?{Authorization:"Bearer "+k}:{}),body:JSON.stringify({messages:[{role:"user",content:text}]})});
  if(!r.ok)throw new Error(r.status);const j=await r.json();return j.choices[0].message.content;}catch(e){return "I couldn’t reach the brain server. Check the URL and key in Settings, and that the server allows requests from this page.";}}
+const CALW=/\b(calendar|agenda|diary|appointments?|meetings?|events?|what'?s on|what have i got|what do i have)\b/i;
+function isCal(raw){if(!cstore||/\b(alarm|remind|lights?|lamps?|tasks?|play|music)\b/i.test(raw))return false;
+ if(CALW.test(raw))return true;
+ if(/^\s*(add|put|schedule|create|pencil)\b/i.test(raw)){const p=CAL.parseEvent(raw);return p.found.date||p.found.time;}
+ return false;}
 async function run(raw){const s=raw.toLowerCase();let m;
+ if(isCal(raw)){setStatus("Thinking");let r;try{r=await CAL.calendarRequest(cstore,raw,{smart:ls("edith-cal-smart")==="1"&&sync==="on",turns:calTurns});}catch(e){r={reply:"I couldn’t do that with the calendar."};}
+  setStatus("Standing by");calTurns.push({role:"user",content:raw},{role:"assistant",content:r.reply});calTurns=calTurns.slice(-8);
+  addMsg("a",r.form?"I couldn’t find a date or time. Say it again with one, like “add dentist Thursday 2pm”.":r.reply);persist();return;}
  if(ls("edith-brain-url")){setStatus("Thinking");const a=await brain(raw);setStatus("Standing by");addMsg("a",a);return;}
  if(/\b(find|book|order|research|compare|search)\b/.test(s)){const id=Date.now();S.tasks.unshift({id:id,t:raw.charAt(0).toUpperCase()+raw.slice(1),s:"need"});addMsg("a","Queued. I won’t start until you approve.",[{k:"task",id:id}]);}
  else if(/\blights?\b|\blamps?\b/.test(s)){const on=!/\boff\b/.test(s);Object.keys(S.lights).forEach(k=>S.lights[k]=on);addMsg("a","Lights "+(on?"on":"off")+" in every room.");}
@@ -243,6 +255,8 @@ $("view").addEventListener("click",e=>{
  if(a==="clearchat"){chat=[];saveChat();addMsg("a","Chat cleared.");return;}
  if(a==="savebrain"){ls("edith-brain-url",$("burl").value.trim());ls("edith-brain-key",$("bkey").value.trim());addMsg("a",$("burl").value.trim()?"Brain saved on this device.":"Brain cleared. Using sample replies.");return;}
  if(a==="savefb"){const t=$("fbcfg").value,c={};["apiKey","authDomain","projectId","appId"].forEach(k=>{const m=t.match(new RegExp(k+"\\s*:\\s*[\"']([^\"']+)[\"']"));if(m)c[k]=m[1];});if(Object.keys(c).length<4){addMsg("a","I couldn’t find all four values (apiKey, authDomain, projectId, appId). Paste the whole snippet from Firebase.");return;}ls("edith-fb-config",JSON.stringify(c));location.reload();return;}
+ if(a==="opencal"){location.href="calendar.html";return;}
+ if(a==="togglesmart"){ls("edith-cal-smart",ls("edith-cal-smart")==="1"?"0":"1");}
  if(a==="delalarm")S.alarms.splice(i,1);
  if(a==="delrem")S.reminders.splice(i,1);
  if(a==="light")S.lights[b.dataset.k]=!S.lights[b.dataset.k];
@@ -256,16 +270,17 @@ $("view").addEventListener("click",e=>{
 $("view").addEventListener("input",e=>{if(e.target.id==="vol"){S.vol=+e.target.value;persist();}});
 clock();setInterval(clock,30000);tabs();view();
 if(!chat.length){const h=new Date().getHours();addMsg("a","Good "+(h<12?"morning":h<18?"afternoon":"evening")+". I’m E.D.I.T.H. Type a command, or tap the ring to talk.");}
+try{CAL=await import("./cal-core.js");cstore=CAL.createStore(()=>{if(tab==="dash")view();},()=>setLink("Sync error"));if(tab==="dash")view();}catch(e){CAL=null;cstore=null;}
 /* ---- Firebase (loads only when a config is present; the app above works without it) ---- */
 try{const c=ls("edith-fb-config");if(c)CONFIG=JSON.parse(c);}catch(e){}
 if(CONFIG.apiKey.indexOf("PASTE")<0){try{
 const [A,Au,F]=await Promise.all([import(SDK+"firebase-app.js"),import(SDK+"firebase-auth.js"),import(SDK+"firebase-firestore.js")]);
 const app=A.initializeApp(CONFIG),auth=Au.getAuth(app),db=F.getFirestore(app);
-fs={auth,db,doc:F.doc,setDoc:F.setDoc,signInWithPopup:Au.signInWithPopup,signInWithRedirect:Au.signInWithRedirect,GoogleAuthProvider:Au.GoogleAuthProvider,signOut:Au.signOut};
+fs={auth,db,doc:F.doc,setDoc:F.setDoc,deleteDoc:F.deleteDoc,collection:F.collection,onSnapshot:F.onSnapshot,signInWithPopup:Au.signInWithPopup,signInWithRedirect:Au.signInWithRedirect,GoogleAuthProvider:Au.GoogleAuthProvider,signOut:Au.signOut};
 sync="out";setLink();
 Au.onAuthStateChanged(auth,u=>{user=u;if(unsub){unsub();unsub=null;}
- if(!u){sync="out";setLink();if(tab==="set")view();return;}
- sync="on";setLink();
+ if(!u){sync="out";setLink();if(cstore)cstore.attach(null,null);if(tab==="set")view();return;}
+ sync="on";setLink();if(cstore)cstore.attach(fs,u);
  unsub=F.onSnapshot(F.doc(db,"users",u.uid,"edith","state"),snap=>{if(snap.metadata.hasPendingWrites)return;
   if(snap.exists()){S=Object.assign(clone(DEF),snap.data());ls("edith-state",JSON.stringify(S));refresh();}else persist();},()=>setLink("Sync error"));
  if(tab==="set")view();});

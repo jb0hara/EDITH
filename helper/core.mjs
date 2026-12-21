@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const STYLE_FILE = path.join(here, "style.md");
+export const JSON_FILE = path.join(here, "json.md");
 export const WORK_DIR = path.join(homedir(), "edith-work");
 export const MAX_AGE_MS = 5 * 60 * 1000;
 export const RUN_TIMEOUT_MS = 150000;
@@ -19,13 +20,15 @@ export function clean(text) {
 }
 
 // Run the Claude Code command line once, with no tools, and return its plain-text answer.
-export function runClaude(text, spawnFn = spawn) {
+export function runClaude(text, spawnFn = spawn, kind) {
   return new Promise((resolve, reject) => {
     mkdirSync(WORK_DIR, { recursive: true });
     const env = { ...process.env };
     delete env.ANTHROPIC_API_KEY; // never fall back to pay-per-use billing
     delete env.ANTHROPIC_AUTH_TOKEN;
-    const args = ["-p", "--append-system-prompt-file", STYLE_FILE, "--tools", "", "--max-turns", "3", "--output-format", "text"];
+    // "json" requests (calendar actions) get a strict JSON-only prompt instead of the spoken persona
+    const isJson = kind === "json";
+    const args = ["-p", "--append-system-prompt-file", isJson ? JSON_FILE : STYLE_FILE, "--tools", "", "--max-turns", isJson ? "2" : "3", "--output-format", "text"];
     const child = spawnFn("claude", args, { cwd: WORK_DIR, env, stdio: ["pipe", "pipe", "pipe"] });
     let out = "", err = "", finished = false;
     const timer = setTimeout(() => {
@@ -49,7 +52,7 @@ export function runClaude(text, spawnFn = spawn) {
       if (code === 0 && out.trim()) resolve(out.trim());
       else reject(new Error((err.trim().split("\n").pop() || "exit code " + code).slice(0, 200)));
     });
-    child.stdin.end(String(text).slice(0, 4000));
+    child.stdin.end(String(text).slice(0, isJson ? 12000 : 4000));
   });
 }
 
@@ -68,7 +71,8 @@ export async function handle(ref, data, deps) {
   });
   if (!claimed) return "skipped";
   try {
-    const reply = clean(await deps.run(data.text));
+    const out = await deps.run(data.text, undefined, data.kind);
+    const reply = data.kind === "json" ? String(out).slice(0, 8000) : clean(out);
     await ref.update({ status: "done", reply, doneAt: deps.serverTimestamp() });
     return "done";
   } catch (e) {
