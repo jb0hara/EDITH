@@ -40,8 +40,16 @@
     return null;
   }
 
+  /* Spoken as the word "Edith", never spelled out letter by letter. The screen still shows E.D.I.T.H. */
+  window.edithSayable = function (x) {
+    return String(x || "")
+      .replace(/[Ee]\.\s?[Dd]\.\s?[Ii]\.\s?[Tt]\.\s?[Hh]\.?(?=\s*$|\s+[A-Z“"])/g, "Edith.")
+      .replace(/E\.\s?D\.\s?I\.\s?T\.\s?H\.?/gi, "Edith")
+      .replace(/\bE\s?D\s?I\s?T\s?H\b/g, "Edith");
+  };
+
   function say(t) {
-    var s = String(t || "").trim();
+    var s = window.edithSayable(String(t || "").trim());
     if (!s) return;
     // the natural voice (Natural.js) takes over whenever it has finished loading
     if (window.edithNatural && window.edithNatural.active()) { if (ss) ss.cancel(); window.edithNatural.speak(s); return; }

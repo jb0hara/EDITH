@@ -96,6 +96,7 @@
   var generating = false;
   function speak(text) {
     if (!tts) return;
+    if (window.edithSayable) text = window.edithSayable(text);
     stop();
     var my = gen, list = parts(text), v = voice(), sp = rate();
     audio();
