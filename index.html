@@ -137,7 +137,7 @@ const TABS=[["chat","Chat",'<svg width="22" height="22" viewBox="0 0 24 24" fill
 const MIC='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const ARROW='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const CHIPS=[["Inbox summary","summarise my inbox"],["Today’s agenda","what’s on today"],["Lights off","lights off"]];
-let live=false,liveRec=null,liveTimer=null,lastSpoke=0,wake=null;let tab="chat",open=null,sync="off",user=null,fs=null,unsub=null,rec=null,status="Standing by",linkMsg=null,chat=[],CAL=null,cstore=null,calTurns=[];
+const BUILD=14;let fbErr="";let live=false,liveRec=null,liveTimer=null,lastSpoke=0,wake=null;let tab="chat",open=null,sync="off",user=null,fs=null,unsub=null,rec=null,status="Standing by",linkMsg=null,chat=[],CAL=null,cstore=null,calTurns=[];
 const DEF={lights:{"Living room":true,"Bedroom":false,"Desk":true},vol:40,playing:false,alarms:["6:30 am"],reminders:["Pick up repeat prescription"],
 tasks:[{id:1,t:"Compare flight prices to Sydney for Friday",s:"run"},{id:2,t:"Rebook Saturday dinner at a table for four",s:"need"},{id:3,t:"Summarise this week’s unread newsletters",s:"done"}],
 mail:[{id:1,from:"Parcel Courier",sub:"Your parcel arrives today",body:"Delivery window 1–5 pm. Someone needs to be home to sign.",unread:true,draft:"Thanks, I’ll be home from 1 pm. Please leave it with the neighbour at number 4 if I miss you.",sent:false},
@@ -175,7 +175,7 @@ function cardHTML(c){
 function renderMsgs(){const e=$("msgs");if(!e)return;
  e.innerHTML=chat.map(m=>m.r==="u"?'<div class="u">'+esc(m.t)+'</div>':'<div class="a"><b>E.D.I.T.H.</b><p>'+esc(m.t)+'</p>'+(m.cards||[]).map(cardHTML).join("")+'</div>').join("");
  e.scrollTop=e.scrollHeight;}
-(function(){var s=document.createElement("script");s.src="Voice.js?v=13";document.body.appendChild(s);})();function addMsg(r,t,cards){if(r==="a"){lastSaid=String(t);if(window.edithSpeak)window.edithSpeak(t);}chat.push({r:r,t:t,cards:cards||[]});if(chat.length>60)chat=chat.slice(-60);saveChat();if(tab==="chat")renderMsgs();}
+(function(){var s=document.createElement("script");s.src="Voice.js?v=14";document.body.appendChild(s);})();function addMsg(r,t,cards){if(r==="a"){lastSaid=String(t);if(window.edithSpeak)window.edithSpeak(t);}chat.push({r:r,t:t,cards:cards||[]});if(chat.length>60)chat=chat.slice(-60);saveChat();if(tab==="chat")renderMsgs();}
 function refresh(){if(tab==="chat")renderMsgs();else view();}
 let lastTab=null;function view(){const sc=document.querySelector("#view .scroll"),y=sc&&lastTab===tab?sc.scrollTop:0;lastTab=tab;viewRaw();const n=document.querySelector("#view .scroll");if(n&&y)n.scrollTop=y;}
 function viewRaw(){
@@ -207,9 +207,9 @@ function viewRaw(){
   h+='</div>';
   h+='<p class="note">Email, weather and smart-home panels are sample data. Your calendar is real. Reminders, alarms, tasks and light settings sync between your devices once you sign in.</p></div>';
   v.innerHTML=h;return;}
- const st={off:"Not set up. Running local-only on this device.",out:"Firebase is ready. Sign in to sync your devices.",on:"Signed in as "+(user&&user.email?esc(user.email):"you")+". Syncing."}[sync];
+ const st={off:fbErr?"Firebase couldn’t load: "+esc(fbErr):"Not set up. Running local-only on this device.",out:"Firebase is ready. Sign in to sync your devices.",on:"Signed in as "+(user&&user.email?esc(user.email):"you")+". Syncing."}[sync];
  v.innerHTML='<div class="scroll"><div class="dg">'+
-  '<section class="pn"><h3>Account and sync</h3><div class="r"><span class="g">'+st+'</span>'+(sync==="out"?'<button class="p" data-act="signin">Sign in with Google</button>':'')+(sync==="on"?'<button class="s" data-act="signout">Sign out</button>':'')+'</div></section>'+
+  '<section class="pn"><h3>Account and sync <small style="opacity:.6;font-weight:400">· page version '+BUILD+'</small></h3><div class="r"><span class="g">'+st+'</span>'+(sync==="out"?'<button class="p" data-act="signin">Sign in with Google</button>':'')+(sync==="on"?'<button class="s" data-act="signout">Sign out</button>':'')+'</div></section>'+
   '<section class="pn"><h3>Firebase connection</h3>'+(ls("edith-fb-config")?'<div class="r"><span class="g">This device is connected<small>Copy the setup code to use it on another device or send it to Claude. It is a public web config, not a password.</small></span><button class="s" data-act="copycfg">Copy setup code</button></div>':'')+'<label<label class="fld">Paste the config snippet from Firebase<textarea id="fbcfg" rows="4" placeholder="const firebaseConfig = { apiKey: ..." aria-label="Firebase config"></textarea></label><button class="p" data-act="savefb">Save and reload</button><p class="empty">'+(sync==="off"?"Not connected yet.":"Connected.")+' Saved on this device only. Do this once on each device.</p></section>'+
   '<section class="pn"><h3>Brain (optional)</h3><label class="fld">Server URL<input id="burl" value="'+esc(ls("edith-brain-url")||"")+'" placeholder="https://your-server.example.com" inputmode="url"></label><label class="fld">API key<input id="bkey" type="password" value="'+esc(ls("edith-brain-key")||"")+'" autocomplete="off"></label><button class="p" data-act="savebrain">Save</button><p class="empty">Saved on this device only. With a URL set, commands go to its /v1/chat/completions endpoint. Leave empty to use the built-in sample replies.</p></section>'+
   '<section class="pn"><h3>Calendar</h3><div class="r"><span class="g">Use E.D.I.T.H.’s brain for calendar requests<small>'+(ls("edith-cal-smart")==="1"?"On. Needs the VM helper, and falls back to simple mode.":"Off. Simple mode understands dates, times and ranges.")+'</small></span><button class="s" data-act="togglesmart">'+(ls("edith-cal-smart")==="1"?"Turn off":"Turn on")+'</button></div></section>'+
@@ -315,7 +315,7 @@ Au.onAuthStateChanged(auth,u=>{user=u;if(unsub){unsub();unsub=null;}
  unsub=F.onSnapshot(F.doc(db,"users",u.uid,"edith","state"),snap=>{if(snap.metadata.hasPendingWrites)return;
   if(snap.exists()){S=Object.assign(clone(DEF),snap.data());ls("edith-state",JSON.stringify(S));refresh();}else persist();},()=>setLink("Sync error"));
  if(tab==="set")view();});
-}catch(e){addMsg("a","Firebase couldn’t load, so I’m running local-only on this device.");}}
+}catch(e){fbErr=String(e&&e.message||e).slice(0,140);addMsg("a","Firebase couldn’t load ("+fbErr+"), so I’m running local-only on this device.");if(tab==="set")view();}}
 </script>
 </body>
 </html>
