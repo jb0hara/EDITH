@@ -175,7 +175,7 @@ function cardHTML(c){
 function renderMsgs(){const e=$("msgs");if(!e)return;
  e.innerHTML=chat.map(m=>m.r==="u"?'<div class="u">'+esc(m.t)+'</div>':'<div class="a"><b>E.D.I.T.H.</b><p>'+esc(m.t)+'</p>'+(m.cards||[]).map(cardHTML).join("")+'</div>').join("");
  e.scrollTop=e.scrollHeight;}
-(function(){var s=document.createElement("script");s.src="Voice.js?v=11";document.body.appendChild(s);})();function addMsg(r,t,cards){if(r==="a"&&window.edithSpeak)window.edithSpeak(t);chat.push({r:r,t:t,cards:cards||[]});if(chat.length>60)chat=chat.slice(-60);saveChat();if(tab==="chat")renderMsgs();}
+(function(){var s=document.createElement("script");s.src="Voice.js?v=12";document.body.appendChild(s);})();function addMsg(r,t,cards){if(r==="a"){lastSaid=String(t);if(window.edithSpeak)window.edithSpeak(t);}chat.push({r:r,t:t,cards:cards||[]});if(chat.length>60)chat=chat.slice(-60);saveChat();if(tab==="chat")renderMsgs();}
 function refresh(){if(tab==="chat")renderMsgs();else view();}
 let lastTab=null;function view(){const sc=document.querySelector("#view .scroll"),y=sc&&lastTab===tab?sc.scrollTop:0;lastTab=tab;viewRaw();const n=document.querySelector("#view .scroll");if(n&&y)n.scrollTop=y;}
 function viewRaw(){
@@ -210,10 +210,10 @@ function viewRaw(){
  const st={off:"Not set up. Running local-only on this device.",out:"Firebase is ready. Sign in to sync your devices.",on:"Signed in as "+(user&&user.email?esc(user.email):"you")+". Syncing."}[sync];
  v.innerHTML='<div class="scroll"><div class="dg">'+
   '<section class="pn"><h3>Account and sync</h3><div class="r"><span class="g">'+st+'</span>'+(sync==="out"?'<button class="p" data-act="signin">Sign in with Google</button>':'')+(sync==="on"?'<button class="s" data-act="signout">Sign out</button>':'')+'</div></section>'+
-  '<section class="pn"><h3>Firebase connection</h3><label class="fld">Paste the config snippet from Firebase<textarea id="fbcfg" rows="4" placeholder="const firebaseConfig = { apiKey: ..." aria-label="Firebase config"></textarea></label><button class="p" data-act="savefb">Save and reload</button><p class="empty">'+(sync==="off"?"Not connected yet.":"Connected.")+' Saved on this device only. Do this once on each device.</p></section>'+
+  '<section class="pn"><h3>Firebase connection</h3>'+(ls("edith-fb-config")?'<div class="r"><span class="g">This device is connected<small>Copy the setup code to use it on another device or send it to Claude. It is a public web config, not a password.</small></span><button class="s" data-act="copycfg">Copy setup code</button></div>':'')+'<label<label class="fld">Paste the config snippet from Firebase<textarea id="fbcfg" rows="4" placeholder="const firebaseConfig = { apiKey: ..." aria-label="Firebase config"></textarea></label><button class="p" data-act="savefb">Save and reload</button><p class="empty">'+(sync==="off"?"Not connected yet.":"Connected.")+' Saved on this device only. Do this once on each device.</p></section>'+
   '<section class="pn"><h3>Brain (optional)</h3><label class="fld">Server URL<input id="burl" value="'+esc(ls("edith-brain-url")||"")+'" placeholder="https://your-server.example.com" inputmode="url"></label><label class="fld">API key<input id="bkey" type="password" value="'+esc(ls("edith-brain-key")||"")+'" autocomplete="off"></label><button class="p" data-act="savebrain">Save</button><p class="empty">Saved on this device only. With a URL set, commands go to its /v1/chat/completions endpoint. Leave empty to use the built-in sample replies.</p></section>'+
   '<section class="pn"><h3>Calendar</h3><div class="r"><span class="g">Use E.D.I.T.H.’s brain for calendar requests<small>'+(ls("edith-cal-smart")==="1"?"On. Needs the VM helper, and falls back to simple mode.":"Off. Simple mode understands dates, times and ranges.")+'</small></span><button class="s" data-act="togglesmart">'+(ls("edith-cal-smart")==="1"?"Turn off":"Turn on")+'</button></div></section>'+
-  '<section class="pn"><h3>Live conversation</h3><div class="r"><span class="g">Let me interrupt E.D.I.T.H. while she talks<small>'+(liveInt()?"On. Use headphones, or she will hear herself and stop.":"Off. She finishes talking, then listens again. Best without headphones.")+'</small></span><button class="s" data-act="toggleint">'+(liveInt()?"Turn off":"Turn on")+'</button></div><p class="empty">Tap the ring once to start a live conversation. It keeps listening and answers by voice until you tap the ring again. Keep the screen on and the app open: iOS stops listening when the app is in the background.</p></section>'+
+  '<section class="pn"><h3>Live conversation</h3><div class="r"><span class="g">Let me talk over E.D.I.T.H.<small>'+(liveInt()?"On. She ignores her own voice by matching words, so it works over speakers or a car stereo. A loud car can still fool it.":"Off. She finishes talking, then listens again.")+'</small></span><button class="s" data-act="toggleint">'+(liveInt()?"Turn off":"Turn on")+'</button></div><p class="empty">Tap the ring once to start a live conversation. It keeps listening and answers by voice until you tap the ring again. Keep the screen on and the app open: iOS stops listening when the app is in the background.</p></section>'+
   '<section class="pn"><h3>Chat history</h3><p class="empty">Your conversation is kept on this device only and does not sync.</p><button class="s" data-act="clearchat">Clear chat</button></section></div></div>';}
 async function brain(text){const u=ls("edith-brain-url"),k=ls("edith-brain-key");
  try{const r=await fetch(u.replace(/\/$/,"")+"/v1/chat/completions",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},k?{Authorization:"Bearer "+k}:{}),body:JSON.stringify({messages:[{role:"user",content:text}]})});
@@ -240,7 +240,11 @@ async function run(raw){const s=raw.toLowerCase();let m;
  persist();}
 function send(v){v=v.trim();if(!v)return;addMsg("u",v);run(v);}
 const SRC=()=>window.SpeechRecognition||window.webkitSpeechRecognition;
-const liveInt=()=>ls("edith-live-int")==="1";
+const liveInt=()=>ls("edith-live-int")!=="0";
+let lastSaid="";
+const wordsOf=s=>String(s).toLowerCase().replace(/[^a-z0-9' ]/g," ").split(/\s+/).filter(Boolean);
+/* Her own voice coming back through the mic: most of the heard words are words she is saying right now. */
+function isEcho(tx){const w=wordsOf(tx);if(!w.length)return false;const said=new Set(wordsOf(lastSaid));let n=0;w.forEach(x=>{if(said.has(x))n++;});return n/w.length>=0.7;}
 function speaking(){try{if(window.speechSynthesis&&speechSynthesis.speaking)return true;}catch(e){}return !!(window.edithNatural&&window.edithNatural.busy&&window.edithNatural.busy());}
 function stopSpeech(){try{speechSynthesis.cancel();}catch(e){}if(window.edithNatural)window.edithNatural.stop();}
 function toggleListen(){if(live){endLive();return;}startLive();}
@@ -256,9 +260,12 @@ function openRec(){if(!live)return;const SR=SRC();let r;
  try{r=new SR();}catch(e){endLive();addMsg("a","Voice input failed to start. Type a command instead.");return;}
  liveRec=r;r.lang="en-AU";r.continuous=true;r.interimResults=true;
  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i],tx=String((res[0]&&res[0].transcript)||"").trim();if(!tx)continue;
-  if(speaking()||Date.now()-lastSpoke<800){
-   // E.D.I.T.H. is talking. Without headphones the mic hears her own voice, so only interrupt when the person has turned that on.
-   if(liveInt()&&tx.split(/\s+/).length>=2){stopSpeech();lastSpoke=0;}else continue;}
+  const busy=speaking(),recent=Date.now()-lastSpoke<1500;
+  if(busy||recent){
+   // E.D.I.T.H. is talking (or just stopped). Words that match what she said are her own voice coming back through the mic: ignore them.
+   if(isEcho(tx))continue;
+   // anything else is the person talking over her
+   if(busy){if(liveInt()&&wordsOf(tx).length>=2){stopSpeech();lastSpoke=0;}else continue;}}
   if(res.isFinal)send(tx);}};
  r.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){endLive();addMsg("a","I couldn’t reach the microphone. Allow access in Settings, Safari (or this app), Microphone, or type a command.");}};
  r.onend=()=>{if(liveRec===r)liveRec=null;if(live)setTimeout(openRec,300);};
@@ -276,6 +283,9 @@ $("view").addEventListener("click",e=>{
  if(a==="clearchat"){chat=[];saveChat();addMsg("a","Chat cleared.");return;}
  if(a==="savebrain"){ls("edith-brain-url",$("burl").value.trim());ls("edith-brain-key",$("bkey").value.trim());addMsg("a",$("burl").value.trim()?"Brain saved on this device.":"Brain cleared. Using sample replies.");return;}
  if(a==="savefb"){const t=$("fbcfg").value,c={};["apiKey","authDomain","projectId","appId"].forEach(k=>{const m=t.match(new RegExp(k+"\\s*:\\s*[\"']([^\"']+)[\"']"));if(m)c[k]=m[1];});if(Object.keys(c).length<4){addMsg("a","I couldn’t find all four values (apiKey, authDomain, projectId, appId). Paste the whole snippet from Firebase.");return;}ls("edith-fb-config",JSON.stringify(c));location.reload();return;}
+ if(a==="copycfg"){let txt="";try{const o=JSON.parse(ls("edith-fb-config"));txt="const firebaseConfig = {\n"+Object.keys(o).map(k=>"  "+k+': "'+o[k]+'"').join(",\n")+"\n};";}catch(e){}
+  const box=$("fbcfg");if(box){box.value=txt;box.focus();box.select();}
+  try{navigator.clipboard.writeText(txt).then(()=>{setLink("Setup code copied");setTimeout(()=>setLink(),2500);},()=>{});}catch(e){}return;}
  if(a==="toggleint"){ls("edith-live-int",liveInt()?"0":"1");}
  if(a==="togglesmart"){ls("edith-cal-smart",ls("edith-cal-smart")==="1"?"0":"1");}
  if(a==="delalarm")S.alarms.splice(i,1);
