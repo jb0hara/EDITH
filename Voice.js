@@ -76,7 +76,8 @@
   function fill() {
     var sel = document.getElementById("vsel");
     if (!sel) return;
-    var all = voices().filter(function (v) { return /^en/i.test(v.lang); });
+    var novelty = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy)\b/;
+    var all = voices().filter(function (v) { return /^en/i.test(v.lang) && !novelty.test(v.name); });
     sel.innerHTML = "";
     if (!all.length) {
       var o = document.createElement("option");
@@ -142,7 +143,7 @@
   /* Load the relay that sends chat to the helper on the VM. */
   ["agent.js", "Natural.js"].forEach(function (src) {
     var a = document.createElement("script");
-    a.src = src;
+    a.src = src + "?v=5";
     document.body.appendChild(a);
   });
 })();

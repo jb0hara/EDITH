@@ -131,7 +131,7 @@
     if (!v || !vp || document.getElementById("nvpn")) return;
     var w = document.createElement("div");
     w.innerHTML = panelHTML();
-    vp.parentNode.insertBefore(w.firstChild, vp.nextSibling);
+    vp.parentNode.insertBefore(w.firstChild, vp);
   }
   function refresh() {
     var p = document.getElementById("nvpn");
