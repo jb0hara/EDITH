@@ -98,7 +98,7 @@ dialog::backdrop{background:rgba(43,42,51,.4)}
 </head>
 <body>
 <div class="wrap">
- <div class="top"><a class="back" href="./">‹ E.D.I.T.H.</a><button class="st warn" id="link">Local only</button></div>
+ <div class="top"><span class="back">Calendar</span><button class="st warn" id="link">Local only</button></div>
  <h1 id="label"></h1>
  <div class="ctrls">
   <button class="b ib" id="prev" aria-label="Previous"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -282,6 +282,6 @@ if(CONFIG&&CONFIG.apiKey){try{
  Au.onAuthStateChanged(auth,u=>{if(!u){sync="out";setLink();store.attach(null,null);return;}sync="on";setLink();store.attach(fs,u);});
 }catch(e){hint("Couldn’t reach Firebase. Showing events saved on this device.",true);}}
 </script>
-<script src="Voice.js?v=10"></script>
+<script src="Voice.js?v=11"></script>
 </body>
 </html>
