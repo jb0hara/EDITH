@@ -52,6 +52,10 @@ function parseTime(str, partOfDay) {
    One event per day for ranges like "Monday to Friday". Day-first dates (3/4 is 3 April). */
 export function parseEvent(input, now = new Date()) {
   let s = " " + String(input).replace(/[“”"]/g, "").replace(/\s+/g, " ").trim() + " ";
+  // typing and dictation slips: "9;00", "9.00", "9 00" mean 9:00, and "form 9" means "from 9"
+  s = s.replace(/\b(\d{1,2})\s*[;.,]\s*([0-5]\d)(?!\d)/g, "$1:$2")
+       .replace(/\b(\d{1,2})\s+(00|15|30|45)\b(?!\s*(?:st|nd|rd|th|\/|-\d))/g, "$1:$2")
+       .replace(/\bform\b(?=\s+\d)/gi, "from");
   const today = startOfDay(now);
   let dates = null, startMin = null, endMin = null, part = null, found = { date: false, time: false };
   const cut = (re, fn) => {
