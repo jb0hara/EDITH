@@ -272,7 +272,7 @@ $("link").onclick=()=>openCfg(sync==="off"?"Paste your Firebase config once on t
 new ResizeObserver(()=>document.documentElement.style.setProperty("--cp",$("cmp").offsetHeight+"px")).observe($("cmp"));
 render();setLink();
 
-let CONFIG=null;try{CONFIG=JSON.parse(ls("edith-fb-config")||"null");}catch(e){}
+let CONFIG={apiKey:"AIzaSyBccAVIHZZkC1fJ2q7yhDROjK_y-ZqX9aY",authDomain:"edith-1eb7b.firebaseapp.com",projectId:"edith-1eb7b",appId:"1:222042498219:web:d0928334d08ed3b0a543ee"};try{const c=ls("edith-fb-config");if(c)CONFIG=JSON.parse(c);}catch(e){}
 if(CONFIG&&CONFIG.apiKey){try{
  const[A,Au,F]=await Promise.all([import(SDK+"firebase-app.js"),import(SDK+"firebase-auth.js"),import(SDK+"firebase-firestore.js")]);
  // reuse the app if the page already started one with the same config
@@ -282,6 +282,6 @@ if(CONFIG&&CONFIG.apiKey){try{
  Au.onAuthStateChanged(auth,u=>{if(!u){sync="out";setLink();store.attach(null,null);return;}sync="on";setLink();store.attach(fs,u);});
 }catch(e){hint("Couldn’t reach Firebase. Showing events saved on this device.",true);}}
 </script>
-<script src="Voice.js?v=12"></script>
+<script src="Voice.js?v=13"></script>
 </body>
 </html>
