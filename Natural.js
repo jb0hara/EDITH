@@ -5,14 +5,12 @@
   var K = { on: "edith-nv-on", voice: "edith-nv-voice", busy: "edith-nv-loading", crashed: "edith-nv-crashed" };
   var LIB = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
   var MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
-  var VOICES = [["af_heart", "Heart (American, warm)"], ["af_nicole", "Nicole (American, soft)"], ["af_bella", "Bella (American)"],
-    ["af_sarah", "Sarah (American)"], ["bf_emma", "Emma (British)"], ["bf_isabella", "Isabella (British)"]];
   var tts = null, loading = null, status = "", ctx = null, gen = 0, cursor = 0, playing = [], files = {};
 
   function get(k, d) { try { var x = localStorage.getItem(k); return x === null ? d : x; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function rate() { return parseFloat(get("edith-voice-rate", "1")) || 1; }
-  function voice() { return get(K.voice, "af_heart"); }
+  function voice() { return "af_heart"; } // Heart is the E.D.I.T.H. voice everywhere
 
   /* A page that dies while loading the model leaves this flag behind. Don't try again by itself. */
   if (get(K.busy, "0") === "1") {
@@ -32,6 +30,7 @@
 
   function setStatus(t) {
     status = t;
+    if (window.edithNatural && window.edithNatural.onStatus) { try { window.edithNatural.onStatus(t); } catch (e) {} }
     var el = document.getElementById("nvst");
     if (el) el.textContent = t;
   }
@@ -111,7 +110,11 @@
 
   window.edithNatural = {
     active: function () { return !!tts && get(K.on, "0") === "1"; },
-    speak: speak, stop: stop
+    speak: speak, stop: stop,
+    isOn: function () { return get(K.on, "0") === "1"; },
+    enable: function () { audio(); set(K.on, "1"); return load().then(function () { speak("Hello. I'm E.D.I.T.H."); }); },
+    disable: function () { set(K.on, "0"); stop(); setStatus("Off. Using the built-in voice."); refresh(); },
+    onStatus: null
   };
 
   /* ---- Settings panel ---- */
@@ -119,9 +122,7 @@
     var on = get(K.on, "0") === "1";
     return '<section class="pn" id="nvpn"><h3>Natural voice</h3>' +
       '<p class="empty" style="margin:0 0 8px">A much more natural voice that runs on this device. The first time, it downloads about 90 MB. After that it works offline and costs nothing.</p>' +
-      '<label class="fld">Voice<select id="nvsel" style="width:100%;background:#0c1412;border:1px solid var(--edge);padding:10px;margin-top:6px;color:inherit">' +
-      VOICES.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === voice() ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") +
-      "</select></label>" +
+      '<div class="r"><span class="g">Voice<small>Heart (American, warm). Used everywhere in E.D.I.T.H.</small></span></div>' +
       '<div class="bt"><button class="p" id="nvon">' + (on ? "Turn off" : (get(K.crashed, "0") === "1" ? "Try again" : "Download and turn on")) + '</button>' +
       '<button class="s" id="nvtest"' + (tts ? "" : " disabled") + '>Test voice</button></div>' +
       '<p class="empty" id="nvst">' + (status || (on ? "Loading…" : "Off. Using the built-in voice.")) + "</p></section>";
@@ -154,14 +155,11 @@
     if (t.closest("#nvtest")) { audio(); speak("Good afternoon. I'm E.D.I.T.H. How can I help?"); return; }
     if (t.closest("#orb") || t.closest("#mic")) stop();
   });
-  document.addEventListener("change", function (e) {
-    if (e.target && e.target.id === "nvsel") { set(K.voice, e.target.value); audio(); speak("This is how I sound."); }
-  });
 
   var view = document.getElementById("view");
   if (view && window.MutationObserver) new MutationObserver(inject).observe(view, { childList: true, subtree: true });
   inject();
-  (function () { var b = document.getElementById("vbuild"); if (b) b.textContent = "Voice build 5, natural voice script loaded"; })();
+  (function () { var b = document.getElementById("vbuild"); if (b) b.textContent = "Voice build 6, natural voice script loaded"; })();
 
   /* If it was on last time, load it quietly in the background. */
   if (get(K.on, "0") === "1") setTimeout(function () { load().catch(function () {}); }, 1500);

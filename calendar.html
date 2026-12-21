@@ -131,6 +131,9 @@ dialog::backdrop{background:rgba(43,42,51,.4)}
 <dialog id="cfg"><div class="sheet">
  <h3>Connection and brain</h3>
  <p class="hint" id="cfgmsg" style="margin:0"></p>
+ <label class="ck"><input id="spk" type="checkbox"> Speak replies out loud</label>
+ <label class="ck"><input id="nv" type="checkbox"> Use Heart’s natural voice (about 90 MB, once)</label>
+ <p class="hint" id="nvmsg" style="margin:0"></p>
  <label class="ck"><input id="smart" type="checkbox"> Use E.D.I.T.H.’s brain for requests (needs the VM helper running)</label>
  <div class="f" id="cfgbox"><label for="fbc">Firebase config snippet</label><textarea id="fbc" rows="4" placeholder="const firebaseConfig = { apiKey: ..."></textarea></div>
  <div class="acts"><button class="b" id="cfgx">Close</button><div class="r"><button class="b" id="cfgout">Sign out</button><button class="b" id="cfgsave">Save config</button><button class="b p" id="cfgin">Sign in with Google</button></div></div>
@@ -237,7 +240,7 @@ let turns=[],busy=false;
 const smartOn=()=>ls("edith-cal-smart")==="1"&&sync==="on";
 function paint(){const m=$("msgs");m.hidden=false;$("ex").hidden=true;
  m.innerHTML=msgs.map(x=>'<div class="m '+x.r+'">'+esc(x.t)+"</div>").join("")+(busy?'<div class="m a" style="color:var(--dim)">Thinking…</div>':"");m.scrollTop=m.scrollHeight;}
-function say(role,t){msgs.push({r:role,t});msgs=msgs.slice(-6);paint();}
+function say(role,t){msgs.push({r:role,t});msgs=msgs.slice(-6);paint();if(role==="a"&&window.edithSpeak)try{window.edithSpeak(t);}catch(e){}}
 async function handle(text){
  text=text.trim();if(!text||busy)return;$("q").value="";say("u",text);
  busy=true;$("say").querySelector(".sd").disabled=true;if(smartOn())paint();
@@ -252,9 +255,13 @@ $("ex").addEventListener("click",e=>{const b=e.target.closest("button");if(b){$(
 
 /* ---------- connection ---------- */
 const cfgd=$("cfg");
-function openCfg(msg){$("cfgmsg").textContent=msg||"";$("smart").checked=ls("edith-cal-smart")==="1";$("cfgbox").hidden=sync!=="off";$("cfgsave").hidden=sync!=="off";$("cfgout").hidden=sync!=="on";$("cfgin").hidden=sync!=="out";
+function openCfg(msg){$("cfgmsg").textContent=msg||"";$("smart").checked=ls("edith-cal-smart")==="1";$("spk").checked=ls("edith-voice-on")!=="0";$("nv").checked=!!(window.edithNatural&&window.edithNatural.isOn());$("nvmsg").textContent="";$("cfgbox").hidden=sync!=="off";$("cfgsave").hidden=sync!=="off";$("cfgout").hidden=sync!=="on";$("cfgin").hidden=sync!=="out";
  if(cfgd.showModal)cfgd.showModal();else cfgd.setAttribute("open","");}
 $("smart").onchange=()=>{ls("edith-cal-smart",$("smart").checked?"1":"0");hint($("smart").checked?"Smart mode on. Requests go to E.D.I.T.H.’s brain, and fall back to simple mode if it isn’t running.":"Simple mode: I understand dates, times and ranges like “Monday to Friday”.");};
+$("spk").onchange=()=>{ls("edith-voice-on",$("spk").checked?"1":"0");if(!$("spk").checked&&window.edithNatural)window.edithNatural.stop();};
+$("nv").onchange=()=>{const N=window.edithNatural;if(!N){$("nvmsg").textContent="The voice file hasn’t loaded yet. Close this and try again in a moment.";$("nv").checked=false;return;}
+ N.onStatus=t=>{$("nvmsg").textContent=t;};
+ if($("nv").checked){ls("edith-voice-on","1");$("spk").checked=true;N.enable().catch(()=>{$("nv").checked=false;});}else N.disable();};
 $("cfgout").onclick=()=>{if(fs){fs.signOut(fs.auth);cfgd.close();}};
 $("cfgx").onclick=()=>cfgd.close();
 $("cfgsave").onclick=()=>{const t=$("fbc").value,c={};["apiKey","authDomain","projectId","appId"].forEach(k=>{const m=t.match(new RegExp(k+"\\s*:\\s*[\"']([^\"']+)[\"']"));if(m)c[k]=m[1];});
@@ -275,6 +282,6 @@ if(CONFIG&&CONFIG.apiKey){try{
  Au.onAuthStateChanged(auth,u=>{if(!u){sync="out";setLink();store.attach(null,null);return;}sync="on";setLink();store.attach(fs,u);});
 }catch(e){hint("Couldn’t reach Firebase. Showing events saved on this device.",true);}}
 </script>
-<script src="agent.js"></script>
+<script src="Voice.js?v=6"></script>
 </body>
 </html>
