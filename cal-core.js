@@ -74,17 +74,23 @@ export function parseEvent(input, now = new Date()) {
   };
   const range = (a, b) => { const out = []; for (let d = a; d <= b && out.length < 62; d = addDays(d, 1)) out.push(new Date(d)); return out; };
 
+  s = s.replace(/\bo['’]?\s?clock\b/gi, " ");
   if (/\b(morning|breakfast)\b/i.test(s)) part = "morning";
   else if (/\b(afternoon|evening|tonight|night|lunch|dinner)\b/i.test(s)) part = "pm";
 
-  // times: range first, then single
-  cut(new RegExp("\\b(?:from\\s+)?(" + TM + "|\\d{1,2})\\s*(?:-|–|to|until|till)\\s*(" + TM + ")(?![a-z])", "i"), m => {
-    const a = parseTime(m[1], part), b = parseTime(m[2], part);
+  // times: range first, then single. Bare numbers count as a time range ("9 till 12") unless they look like dates.
+  const TR = "(?:noon|midday|midnight|\\d{1,2}(?::\\d{2})?(?:\\s*(?:am|pm))?)";
+  cut(new RegExp("\\b(?:from\\s+|between\\s+)?(" + TR + ")\\s*(?:-|–|to|until|till|and)\\s*(" + TR + ")(?![\\d:])(?!\\s*(?:st|nd|rd|th)\\b)(?!\\s+(?:of\\s+)?" + MON + "\\b)", "i"), m => {
+    if (/\band\b/i.test(m[0]) && !/^\s*between/i.test(m[0])) return false;
+    const bare = x => /^\d{1,2}$/.test(x.trim());
+    if ((bare(m[1]) && +m[1] > 24) || (bare(m[2]) && +m[2] > 24)) return false; // 28 to 31 is a date range
+    let a = parseTime(m[1], part), b = parseTime(m[2], part);
     if (a === null || b === null) return false;
-    // "2 to 3pm": borrow the second time's am/pm for the first
-    let aa = a;
-    if (/^\d{1,2}$/.test(m[1].trim())) { const mer = (m[2].match(/am|pm/) || [])[0]; if (mer) aa = parseTime(m[1] + mer); }
-    startMin = aa; endMin = b; found.time = true;
+    // "9 to 12pm": borrow the second time's am/pm for the first when that keeps it before the end
+    const mer = (m[2].match(/am|pm/i) || [])[0];
+    if (bare(m[1]) && mer) { const a2 = parseTime(m[1] + mer); if (a2 !== null && a2 < b) a = a2; }
+    if (b <= a) return false;
+    startMin = a; endMin = b; found.time = true;
   });
   if (startMin === null) {
     const ok = cut(new RegExp("\\b(?:at|@|from)?\\s*(" + TM + ")(?![a-z])", "i"), m => {
@@ -92,7 +98,6 @@ export function parseEvent(input, now = new Date()) {
     });
     if (!ok) cut(/\b(?:at|@)\s+(\d{1,2})(?![\d:a-z])/i, m => { const a = parseTime(m[1], part); if (a === null) return false; startMin = a; found.time = true; });
   }
-  s = s.replace(/\bo'?clock\b/gi, " ");
 
   // dates
   if (cut(new RegExp("\\b(?:from\\s+)?" + WD + "\\s*(?:to|through|thru|until|-)\\s*" + WD + "\\b"), m => {
@@ -129,6 +134,13 @@ export function parseEvent(input, now = new Date()) {
     let y = m[3] ? +m[3] : null; if (y !== null && y < 100) y += 2000;
     dates = [y !== null ? new Date(y, mo, d) : nextMonthDay(mo, d)]; found.date = true;
   })) { /* 3/4 */ }
+  else if (cut(/\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/, m => {
+    const dn = +m[1]; if (dn < 1 || dn > 31) return false;
+    let d = new Date(today.getFullYear(), today.getMonth(), dn);
+    if (d.getMonth() !== today.getMonth() || d < today) d = new Date(today.getFullYear(), today.getMonth() + 1, dn);
+    if (d.getDate() !== dn) return false;
+    dates = [d]; found.date = true;
+  })) { /* the 22nd */ }
 
   if (!dates && found.time) { dates = [today]; }
   if (!dates) dates = [today];
@@ -214,8 +226,43 @@ function agendaText(store, keys, label) {
 }
 
 /* Simple mode: understands dates, times and ranges with no AI. Returns { reply, touched?, undo?, form? }. */
+let LAST = []; // ids of the events the last request added or changed, so "make it the 22nd" can fix them
+const FIXUP = /^(?:no\b|nope\b|not\b|actually\b|oops\b|sorry\b|wrong\b|fix\b|change\b|move\b|make\b|set\b|update\b|edit\b|correct\b|rename\b|call\b|put\b(?=.*\b(?:it|that|them)\b)|that(?:'s| is| should| was)?\b|it(?:'s| is| should)?\b|those\b|they\b|just\b|only\b|instead\b)/i;
+
+function fixLast(store, text, low, now) {
+  const cur = LAST.map(id => store.get(id)).filter(Boolean);
+  if (!cur.length || !FIXUP.test(low) || /^(?:cancel|delete|remove)\b/.test(low)) return null;
+  const body = String(text).trim().replace(/^(?:no|nope|not|actually|oops|sorry|wrong)\b[,.!\s]*/i, "")
+    .replace(/^(?:please\s+)?(?:fix|change|move|make|set|update|edit|correct|put)\s+(?:it|that|them|this|those)?\s*(?:to|for|on|onto|into|as|be)?\s*/i, "")
+    .replace(/^(?:it|that|those|they)(?:'s| is| are| should be| was meant to be)?\s*(?:to|on|for)?\s*/i, "").replace(/^just\s+/i, "");
+  const nm = String(text).match(/\b(?:call (?:it|that)|rename (?:it|that)?\s*(?:to|as)?|title (?:it|that)?\s*(?:to|as)?)\s+["“]?([^"”]+?)["”]?\s*$/i);
+  const p = parseEvent(body, now);
+  if (!p.found.date && !p.found.time && !nm) return null;
+  const old = cur.map(e => ({ ...e })), added = [], gone = [];
+  let next = cur.map(e => ({ ...e }));
+  if (p.found.date) {
+    // new date(s) replace the old ones: one date means one event, several dates mean one event per date
+    const base = next[0];
+    gone.push(...next.slice(p.events.length).map(e => e.id));
+    next = p.events.map((pe, i) => ({ ...(next[i] || base), id: (next[i] || {}).id, date: pe.date }));
+  }
+  if (p.found.time) next.forEach(e => { e.start = p.events[0].start; e.end = p.events[0].end; });
+  if (nm) next.forEach(e => { e.title = nm[1].trim().replace(/^./, c => c.toUpperCase()); });
+  gone.forEach(id => store.remove(id));
+  const saved = next.map(e => { if (!e.id) delete e.id; return store.save(e); });
+  LAST = saved.map(e => e.id);
+  const e0 = saved[0];
+  return {
+    reply: "Fixed. “" + e0.title + "” is now " + (saved.length > 1 ? saved.length + " days from " + longDate(fromYmd(e0.date)) : longDate(fromYmd(e0.date)) + " · " + timeLabel(e0)) + ".",
+    touched: saved,
+    undo: () => { saved.forEach(e => store.remove(e.id)); old.forEach(e => store.save(e)); LAST = old.map(e => e.id); }
+  };
+}
+
 export function simpleRequest(store, text, now = new Date()) {
   const low = String(text).trim().toLowerCase();
+  const fixed = fixLast(store, text, low, now);
+  if (fixed) return fixed;
   if (/^(what'?s|what is|what have i|what do i|show|list|any|do i have)\b|\b(agenda|what'?s on)\b/.test(low)) {
     const today = startOfDay(now);
     if (/\bweek\b/.test(low)) {
@@ -242,7 +289,11 @@ export function simpleRequest(store, text, now = new Date()) {
   const p = parseEvent(text, now);
   if (!p.found.date && !p.found.time)
     return { reply: "I couldn’t find a date or time, so I opened the form. Pick one and save.", form: { title: p.title === "Event" ? String(text).trim() : p.title } };
+  // already there? don't stack a duplicate when the same sentence is sent twice
+  const dup = p.events.length === 1 && store.all().find(e => e.title.toLowerCase() === p.events[0].title.toLowerCase() && e.date === p.events[0].date && (e.start || "") === (p.events[0].start || ""));
+  if (dup) { LAST = [dup.id]; return { reply: "That’s already on your calendar: “" + dup.title + "” · " + longDate(fromYmd(dup.date)) + " · " + timeLabel(dup) + ".", touched: [] }; }
   const added = p.events.map(e => store.save(e));
+  LAST = added.map(e => e.id);
   const d0 = fromYmd(added[0].date);
   return {
     reply: added.length > 1

@@ -159,7 +159,10 @@ function setStatus(t){status=t;const e=$("state");if(e)e.textContent=t;}
 function orbHTML(btn){const inner=ORB+'<div class="cn"><b>E.D.I.T.H.</b><span'+(btn?' id="state"':'')+'>'+esc(status)+'</span></div>';
 return btn?'<button class="orbw" id="orb" aria-label="Talk to E.D.I.T.H.">'+inner+'</button>':'<div class="orbw big" aria-hidden="true">'+inner+'</div>';}
 function tabs(){$("tabs").innerHTML=TABS.map(t=>'<button class="tab" data-tab="'+t[0]+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[2]+t[1]+'</button>').join("");}
-function go(t){tab=t;open=null;tabs();view();}
+function endListen(){if(rec){try{rec.abort();}catch(e){}rec=null;}const b=$("orb");if(b)b.classList.remove("on");setStatus("Standing by");}
+function go(t){if(rec)endListen();tab=t;open=null;try{tabs();view();}catch(e){showErr(e);}}
+function showErr(e){try{let d=$("errbar");if(!d){d=document.createElement("div");d.id="errbar";d.setAttribute("role","alert");d.style.cssText="position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#2a0f12;color:#ffd7d7;border:1px solid #ff6b6b;border-radius:10px;padding:10px 12px;font:13px/1.35 system-ui,sans-serif";d.onclick=()=>d.remove();document.body.appendChild(d);}d.textContent="Something went wrong: "+String(e&&e.message||e).slice(0,160)+" (tap to dismiss)";}catch(x){}}
+window.addEventListener("error",ev=>showErr(ev.error||ev.message));window.addEventListener("unhandledrejection",ev=>showErr(ev.reason));
 function cardHTML(c){
  if(c.k==="task"){const t=S.tasks.find(x=>x.id===c.id);if(!t)return"";
   if(t.s==="need")return '<div class="cd"><small>Waiting for your approval</small><strong>'+esc(t.t)+'</strong><div class="bt"><button class="p" data-act="ok" data-id="'+t.id+'">Approve</button><button class="s" data-act="no" data-id="'+t.id+'">Decline</button></div></div>';
@@ -237,10 +240,10 @@ async function run(raw){const s=raw.toLowerCase();let m;
 function send(v){v=v.trim();if(!v)return;addMsg("u",v);run(v);}
 function toggleListen(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition,o=$("orb");
  if(!SR){addMsg("a","Voice input isn’t available in this browser. Type a command instead.");return;}
- if(rec){rec.stop();return;}
- try{rec=new SR();rec.lang="en-AU";rec.onresult=e=>send(e.results[0][0].transcript);
+ if(rec){const r0=rec;try{r0.stop();}catch(e){}setStatus("Standing by");setTimeout(()=>{if(rec===r0)endListen();},1500);return;}
+ try{rec=new SR();rec.lang="en-AU";rec.onresult=e=>{const x=e.results&&e.results[0]&&e.results[0][0],tx=x&&String(x.transcript||"").trim();if(tx)send(tx);};
  rec.onerror=()=>addMsg("a","I couldn’t reach the microphone. Allow access, or type a command.");
- rec.onend=()=>{rec=null;const b=$("orb");if(b)b.classList.remove("on");setStatus("Standing by");};
+ rec.onend=()=>{rec=null;const b=$("orb");if(b)b.classList.remove("on");setStatus("Standing by");};rec.onnomatch=()=>{};
  rec.start();if(o)o.classList.add("on");setStatus("Listening");}catch(err){rec=null;addMsg("a","Voice input failed to start. Type a command instead.");}}
 async function signIn(){if(!fs)return;try{await fs.signInWithPopup(fs.auth,new fs.GoogleAuthProvider());}catch(e){try{await fs.signInWithRedirect(fs.auth,new fs.GoogleAuthProvider());}catch(e2){addMsg("a","Sign-in failed. Check that Google sign-in is enabled in your Firebase project.");}}}
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b)go(b.dataset.tab);});
