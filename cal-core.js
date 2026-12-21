@@ -145,7 +145,7 @@ export function parseEvent(input, now = new Date()) {
   if (!dates && found.time) { dates = [today]; }
   if (!dates) dates = [today];
 
-  const filler = /\b(remember|please|can you|could you|would you|i need to|i have to|i've got|i have|i want to|put|add|schedule|book|create|set up|make|down|in my calendar|to my calendar|on my calendar|into my calendar|my calendar|calendar|diary|event|for me|me a|a|an|the|on|at|from|for|to|until|till|through|thru|of|this|next)\b/gi;
+  const filler = /\b(now|ok|okay|so|then|also|and then|actually|just|let's|lets|i'd like to|i would like to|i'd like|remember|please|can you|could you|would you|i need to|i have to|i've got|i have|i want to|put|add|schedule|book|create|set up|make|down|in my calendar|to my calendar|on my calendar|into my calendar|my calendar|calendar|diary|event|for me|me a|a|an|the|on|at|from|for|to|until|till|through|thru|of|this|next)\b/gi;
   let title = s.replace(/[,.;:]/g, " ").replace(filler, " ").replace(/\b(morning|afternoon|evening|tonight)\b/gi, " ").replace(/\s+/g, " ").trim();
   // keep the person's own words where the title would be empty
   if (!title) title = "Event";
