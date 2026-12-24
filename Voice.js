@@ -109,7 +109,7 @@
     var v = document.getElementById("view");
     if (!v || document.getElementById("voicepn")) return;
     var dg = v.querySelector(".scroll .dg");
-    if (!dg || !/Brain \(optional\)/.test(dg.textContent)) return;
+    if (!dg || !/Chat history/.test(dg.textContent)) return;
     var w = document.createElement("div");
     w.innerHTML = panelHTML();
     dg.appendChild(w.firstChild);
