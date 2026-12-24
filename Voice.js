@@ -48,11 +48,11 @@
       .replace(/\bE\s?D\s?I\s?T\s?H\b/g, "Edith");
   };
 
-  function say(t) {
+  function say(t, builtin) {
     var s = window.edithSayable(String(t || "").trim());
     if (!s) return;
     // the natural voice (Natural.js) takes over whenever it has finished loading
-    if (window.edithNatural && window.edithNatural.active()) { if (ss) ss.cancel(); window.edithNatural.speak(s); return; }
+    if (!builtin && window.edithNatural && window.edithNatural.active()) { if (ss) ss.cancel(); window.edithNatural.speak(s); return; }
     if (!ss) return;
     try {
       ss.cancel();
@@ -64,6 +64,7 @@
     } catch (e) {}
   }
 
+  window.edithBuiltin = function (t) { say(t, true); };
   /* Called by the page for every reply from E.D.I.T.H. */
   window.edithSpeak = function (t) {
     if (!armed || get(K.on, "1") !== "1") return;
@@ -78,7 +79,7 @@
       '<label class="fld">Voice<select id="vsel" style="width:100%;background:#0c1412;border:1px solid var(--edge);padding:10px;margin-top:6px;color:inherit"></select></label>' +
       '<label class="fld">Speed <span id="vrv">' + rate.toFixed(2) + '</span><input type="range" id="vrate" min="0.7" max="1.3" step="0.05" value="' + rate + '"></label>' +
       '<div class="bt"><button class="s" id="vtest">Test voice</button></div>' +
-      '<p class="empty">Saved on this device only. For a better voice, download an Enhanced or Premium one in Settings, Accessibility, Spoken Content, Voices, then reopen this page. <span id="vbuild">Voice build 10</span></p></section>';
+      '<p class="empty">Saved on this device only. For a better voice, download an Enhanced or Premium one in Settings, Accessibility, Spoken Content, Voices, then reopen this page. <span id="vbuild">Voice build 20</span></p></section>';
   }
 
   function fill() {

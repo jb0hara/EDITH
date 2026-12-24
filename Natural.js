@@ -102,6 +102,10 @@
     audio();
     generating = true;
     (async function () {
+      // after the mic has been used iOS can leave the audio engine paused; if it won't wake, use the built-in voice
+      for (var w = 0; w < 10 && ctx && ctx.state !== "running"; w++) { audio(); await new Promise(function (r) { setTimeout(r, 100); }); }
+      if (my !== gen) return;
+      if (!ctx || ctx.state !== "running") { generating = false; if (window.edithBuiltin) window.edithBuiltin(text); return; }
       for (var i = 0; i < list.length; i++) {
         if (my !== gen) return;
         var a = await tts.generate(list[i], { voice: v, speed: sp });
@@ -164,7 +168,7 @@
   var view = document.getElementById("view");
   if (view && window.MutationObserver) new MutationObserver(inject).observe(view, { childList: true, subtree: true });
   inject();
-  (function () { var b = document.getElementById("vbuild"); if (b) b.textContent = "Voice build 10, natural voice script loaded"; })();
+  (function () { var b = document.getElementById("vbuild"); if (b) b.textContent = "Voice build 20, natural voice script loaded"; })();
 
   /* If it was on last time, load it quietly in the background. */
   if (get(K.on, "0") === "1") setTimeout(function () { load().catch(function () {}); }, 1500);
