@@ -7,10 +7,14 @@ process(i){const x=i[0][0];if(!x)return true;const step=16000/sampleRate;for(let
 if(this.n===640){const b=this.o.slice();this.port.postMessage({b:b.buffer,r:Math.sqrt(this.e/640)},[b.buffer]);this.n=0;this.e=0}}}return true}}registerProcessor("edith-mic",P);`;
 const b64 = buf => { const a = new Uint8Array(buf); let s = ""; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
 
+/* Free allowances differ by model and by account, so each is tried once, and the one that worked is remembered. */
+const MODELS = ["gemini-4-live", "gemini-3.8-live", "gemini-live-1", "gemini-2.5-flash-native-audio-preview-12-2025"];
+
 /* o: {key, voice, system, tools, run(name,args), onState(s), onUser(text,done), onEdith(text,done), onError(msg), onLatency(sec)} */
 export function startCall(o) {
   const AC = window.AudioContext || window.webkitAudioContext;
-  let ended = false, ws = null, ready = false, stream = null, mic = null, handle = null, tries = 0, step = 0;
+  let ended = false, ws = null, ready = false, stream = null, mic = null, handle = null, tries = 0, step = 0, refused = [];
+  try { const k = MODELS.indexOf(localStorage.getItem("edith-rt-model")); if (k > 0) MODELS.unshift(MODELS.splice(k, 1)[0]); } catch (e) {}
   let cursor = 0, playing = new Set(), userT = "", edithT = "", lastVoice = 0, turnStarted = false, stateNow = "";
   try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) {}
   const ctx = new AC(); ctx.resume && ctx.resume(); // must happen inside the tap
@@ -44,16 +48,17 @@ export function startCall(o) {
     const base = model => ({
       model: "models/" + model,
       systemInstruction: { parts: [{ text: o.system }] },
-      tools: [{ googleSearch: {} }, { functionDeclarations: o.tools }],
+      tools: [{ functionDeclarations: o.tools }], // no googleSearch: free keys are refused with a quota error if it is included
       inputAudioTranscription: {}, outputAudioTranscription: {},
       realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 600 } },
       contextWindowCompression: { triggerTokens: 20000, slidingWindow: { targetTokens: 8000 } },
       sessionResumption: handle ? { handle } : {}
     });
     const nested = (m, v) => Object.assign(base(m), { generationConfig: { responseModalities: ["AUDIO"], speechConfig: speech(v) } });
-    const flat = (m, v) => Object.assign(base(m), { responseModalities: ["AUDIO"], speechConfig: speech(v) });
-    const plain = (m) => ({ model: "models/" + m, generationConfig: { responseModalities: ["AUDIO"], speechConfig: speech("Kore") }, systemInstruction: { parts: [{ text: o.system }] }, tools: [{ functionDeclarations: o.tools }], inputAudioTranscription: {}, outputAudioTranscription: {} });
-    return [nested("gemini-4-live", o.voice), flat("gemini-4-live", o.voice), plain("gemini-4-live"), nested("gemini-3.8-live", o.voice), plain("gemini-3.8-live")];
+    const plain = m => ({ model: "models/" + m, generationConfig: { responseModalities: ["AUDIO"], speechConfig: speech("Kore") }, systemInstruction: { parts: [{ text: o.system }] }, tools: [{ functionDeclarations: o.tools }], inputAudioTranscription: {}, outputAudioTranscription: {} });
+    const out = [];
+    MODELS.forEach(m => { out.push({ m, s: nested(m, o.voice) }, { m, s: plain(m) }); });
+    return out;
   }
 
   function connect() {
@@ -62,16 +67,19 @@ export function startCall(o) {
     const list = setups(), w = new WebSocket(HOST + "?key=" + encodeURIComponent(o.key));
     ws = w; w.binaryType = "arraybuffer";
     const slow = setTimeout(() => { if (!ready && ws === w) end("Google’s voice service didn’t answer. Check your connection and try again."); }, 15000);
-    w.onopen = () => w.send(JSON.stringify({ setup: list[step] }));
+    w.onopen = () => w.send(JSON.stringify({ setup: list[step].s }));
     w.onmessage = e => { let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data)); } catch (x) { return; } if (ws === w) { if (m.setupComplete) clearTimeout(slow); onMsg(m); } };
     w.onclose = e => {
       clearTimeout(slow);
       if (ended || ws !== w) return;
       const why = String(e.reason || "").replace(o.key, "[key]").slice(0, 180);
       if (!ready) {
-        if (/quota|exhaust|rate/i.test(why)) return end("The free voice limit is used up for now. Try again later. (" + why + ")");
-        if (/api key|unregistered|permission/i.test(why)) return end("Google refused the key. Check it in Settings under Brain. (" + why + ")");
-        if (step < list.length - 1) { step++; return connect(); }
+        if (/api key|unregistered|permission|denied/i.test(why)) return end("Google refused the key. Check it in Settings under Brain. (" + why + ")");
+        const quota = /quota|exhaust/i.test(why), was = list[step].m;
+        if (quota) refused.push(was);
+        do step++; while (quota && list[step] && list[step].m === was);
+        if (list[step]) { state("Connecting"); return setTimeout(connect, 500); }
+        if (refused.length) return end("Google’s free tier turned down every live voice model for this key: " + refused.join(", ") + ". " + (why ? "(" + why + ")" : ""));
         return end("Couldn’t start the live voice. (Code " + e.code + (why ? ": " + why : "") + ")");
       }
       if (/quota|exhaust/i.test(why)) return end("The free voice limit is used up for now. (" + why + ")");
@@ -81,7 +89,7 @@ export function startCall(o) {
   }
 
   function onMsg(m) {
-    if (m.setupComplete) { ready = true; state("Live · listening"); return; }
+    if (m.setupComplete) { ready = true; try { localStorage.setItem("edith-rt-model", setups()[step].m); } catch (e) {} state("Live · listening"); return; }
     if (m.sessionResumptionUpdate && m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) handle = m.sessionResumptionUpdate.newHandle;
     if (m.goAway) { const old = ws; tries = 0; hush(); flush(); state("Reconnecting"); connect(); try { old.close(); } catch (e) {} return; }
     if (m.toolCall) (m.toolCall.functionCalls || []).forEach(async f => {
