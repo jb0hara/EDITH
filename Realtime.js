@@ -16,7 +16,7 @@ export function startCall(o) {
   let ended = false, ws = null, ready = false, stream = null, mic = null, handle = null, tries = 0, step = 0, refused = [];
   try { const k = MODELS.indexOf(localStorage.getItem("edith-rt-model")); if (k > 0) MODELS.unshift(MODELS.splice(k, 1)[0]); } catch (e) {}
   let cursor = 0, playing = new Set(), userT = "", edithT = "", lastVoice = 0, turnStarted = false, stateNow = "";
-  try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) {}
+  try { if (navigator.audioSession) navigator.audioSession.type = o.sample ? "playback" : "play-and-record"; } catch (e) {}
   const ctx = new AC(); ctx.resume && ctx.resume(); // must happen inside the tap
 
   const state = s => { if (s !== stateNow && !ended) { stateNow = s; o.onState(s); } };
@@ -48,16 +48,16 @@ export function startCall(o) {
     const base = model => ({
       model: "models/" + model,
       systemInstruction: { parts: [{ text: o.system }] },
-      tools: [{ functionDeclarations: o.tools }], // no googleSearch: free keys are refused with a quota error if it is included
+      tools: o.tools.length ? [{ functionDeclarations: o.tools }] : [], // no googleSearch: free keys are refused with a quota error if it is included
       inputAudioTranscription: {}, outputAudioTranscription: {},
       realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 600 } },
       contextWindowCompression: { triggerTokens: 20000, slidingWindow: { targetTokens: 8000 } },
       sessionResumption: handle ? { handle } : {}
     });
     const nested = (m, v) => Object.assign(base(m), { generationConfig: { responseModalities: ["AUDIO"], speechConfig: speech(v) } });
-    const plain = m => ({ model: "models/" + m, generationConfig: { responseModalities: ["AUDIO"], speechConfig: speech("Kore") }, systemInstruction: { parts: [{ text: o.system }] }, tools: [{ functionDeclarations: o.tools }], inputAudioTranscription: {}, outputAudioTranscription: {} });
+    const plain = m => ({ model: "models/" + m, generationConfig: { responseModalities: ["AUDIO"], speechConfig: speech("Kore") }, systemInstruction: { parts: [{ text: o.system }] }, tools: o.tools.length ? [{ functionDeclarations: o.tools }] : [], inputAudioTranscription: {}, outputAudioTranscription: {} });
     const out = [];
-    MODELS.forEach(m => { out.push({ m, s: nested(m, o.voice) }, { m, s: plain(m) }); });
+    MODELS.forEach(m => { out.push({ m, s: nested(m, o.voice) }, { m, s: plain(m), stock: true }); });
     return out;
   }
 
@@ -89,7 +89,7 @@ export function startCall(o) {
   }
 
   function onMsg(m) {
-    if (m.setupComplete) { ready = true; try { localStorage.setItem("edith-rt-model", setups()[step].m); } catch (e) {} state("Live · listening"); return; }
+    if (m.setupComplete) { ready = true; try { localStorage.setItem("edith-rt-model", setups()[step].m); } catch (e) {} if (setups()[step].stock && o.onNote) o.onNote("Google didn’t accept that voice, so the standard one is being used."); if (o.sample) send({ realtimeInput: { text: o.sample } }); else state("Live · listening"); return; }
     if (m.sessionResumptionUpdate && m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) handle = m.sessionResumptionUpdate.newHandle;
     if (m.goAway) { const old = ws; tries = 0; hush(); flush(); state("Reconnecting"); connect(); try { old.close(); } catch (e) {} return; }
     if (m.toolCall) (m.toolCall.functionCalls || []).forEach(async f => {
@@ -102,8 +102,12 @@ export function startCall(o) {
     if (c.interrupted) { hush(); flush(); turnStarted = false; state("Live · listening"); }
     if (c.outputTranscription && c.outputTranscription.text) { if (userT) { o.onUser(userT.trim(), true); userT = ""; } edithT += c.outputTranscription.text; o.onEdith(edithT.trim(), false); }
     ((c.modelTurn && c.modelTurn.parts) || []).forEach(p => { if (p.inlineData && p.inlineData.data && /audio/.test(p.inlineData.mimeType || "audio")) play(p.inlineData); });
-    if (c.turnComplete) { flush(); turnStarted = false; if (!playing.size) state("Live · listening"); }
+    if (c.turnComplete) { flush(); turnStarted = false; done = true; if (!playing.size) quiet(); }
   }
+
+  /* a voice sample hangs up by itself once she has finished */
+  let done = false;
+  function quiet() { if (o.sample) { if (done) end(""); } else state("Live · listening"); }
 
   function play(d) {
     const bin = atob(d.data), n = bin.length >> 1; if (!n) return;
@@ -114,11 +118,13 @@ export function startCall(o) {
     const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
     if (cursor < ctx.currentTime + 0.04) cursor = ctx.currentTime + 0.04;
     s.start(cursor); cursor += buf.duration; playing.add(s); state("Speaking");
-    s.onended = () => { playing.delete(s); if (!playing.size) state("Live · listening"); };
+    s.onended = () => { playing.delete(s); if (!playing.size) quiet(); };
+    done = false;
   }
 
   (async () => {
     state("Connecting");
+    if (o.sample) return connect();
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     } catch (e) { return end("I couldn’t reach the microphone. Allow it when asked, or in the iPad’s Settings under Safari, Microphone."); }
