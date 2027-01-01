@@ -138,7 +138,7 @@ const MIC='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="c
 const ARROW='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const GEM_URL="https://generativelanguage.googleapis.com/v1beta/openai",GEM_MODEL="gemini-3.5-flash-lite";
 const SESS=Date.now(); /* the main screen shows only what was said since the app was opened */
-const BUILD=31;let fbErr="";let live=false,liveRec=null,liveTimer=null,lastSpoke=0,wake=null;let tab="chat",open=null,sync="off",user=null,fs=null,unsub=null,rec=null,status="Standing by",linkMsg=null,chat=[],CAL=null,cstore=null,calTurns=[];
+const BUILD=32;let fbErr="";let live=false,liveRec=null,liveTimer=null,lastSpoke=0,wake=null;let tab="chat",open=null,sync="off",user=null,fs=null,unsub=null,rec=null,status="Standing by",linkMsg=null,chat=[],CAL=null,cstore=null,calTurns=[];
 const DEF={lights:{"Living room":true,"Bedroom":false,"Desk":true},vol:40,playing:false,alarms:["6:30 am"],reminders:[],
 tasks:[{id:1,t:"Compare flight prices to Sydney for Friday",s:"run"},{id:2,t:"Rebook Saturday dinner at a table for four",s:"need"},{id:3,t:"Summarise this week’s unread newsletters",s:"done"}],
 mail:[{id:1,from:"Parcel Courier",sub:"Your parcel arrives today",body:"Delivery window 1–5 pm. Someone needs to be home to sign.",unread:true,draft:"Thanks, I’ll be home from 1 pm. Please leave it with the neighbour at number 4 if I miss you.",sent:false},
@@ -154,11 +154,20 @@ const noDemo=x=>{x.reminders=(x.reminders||[]).filter(r=>!SAMPLE_REM.includes(r)
 DEF.facts=[]; /* things she has been asked to remember; syncs between devices */
 let S=clone(DEF);try{const r=ls("edith-state");if(r)S=noDemo(Object.assign(clone(DEF),JSON.parse(r)));}catch(e){}
 try{const c=ls("edith-chat");if(c)chat=JSON.parse(c);}catch(e){}
-/* Keys and voice choices are kept in the person's own private record, so each new device gets them after signing in.
-   "" means it was cleared on purpose, so other devices don't put it back. */
-const SHARED=["edith-brain-url","edith-brain-key","edith-brain-model","edith-tavily-key","edith-rt-voice","edith-rt-vname","edith-rt-style"];
-function shareKeys(){S.dev=Object.assign({},S.dev);SHARED.forEach(k=>{const v=ls(k);if(v||k in S.dev)S.dev[k]=v||"";});persist();}
-function mergeKeys(){const d=Object.assign({},S.dev);let up=false;SHARED.forEach(k=>{const v=ls(k);if(!v&&d[k])ls(k,d[k]);else if(v&&!(k in d)){d[k]=v;up=true;}});S.dev=d;if(up)persist();}
+/* One set of keys and settings for every signed-in device. They live in their own private record (users/<you>/edith/keys), changed one
+   field at a time, so a device with old or empty data can never wipe another's. The record is the authority; "-" means removed on purpose. */
+const SHARED=["edith-brain-url","edith-brain-key","edith-brain-model","edith-tavily-key","edith-rt","edith-rt-cal","edith-rt-voice","edith-rt-vname","edith-rt-style","edith-web"];
+let cloudKeys=null,keyErr="",unkeys=null;
+const pend=()=>{try{return JSON.parse(ls("edith-keys-pend")||"{}");}catch(e){return {};}};
+function pushKeys(){const p=pend();if(!Object.keys(p).length||!fs||!user)return;const sent=JSON.stringify(p);
+ fs.setDoc(fs.doc(fs.db,"users",user.uid,"edith","keys"),p,{merge:true}).then(()=>{keyErr="";if(ls("edith-keys-pend")===sent)ls("edith-keys-pend","{}");},e=>{keyErr="Couldn’t share with your other devices. ("+String(e&&(e.code||e.message)||e).slice(0,80)+")";});}
+function setShared(o){const p=pend();Object.keys(o).forEach(k=>{ls(k,o[k]==="-"?"":o[k]);p[k]=o[k];});ls("edith-keys-pend",JSON.stringify(p));pushKeys();}
+function gotKeys(d){cloudKeys=d;const p=pend();let changed=false;SHARED.forEach(k=>{if(k in p)return;const v=ls(k)||"",c=d[k];
+  if(c==="-"){if(v){ls(k,"");changed=true;}}else if(c){if(v!==c){ls(k,c);changed=true;}}else if(v)p[k]=v;});
+ if(Object.keys(p).length){ls("edith-keys-pend",JSON.stringify(p));pushKeys();}
+ const f=document.activeElement;if(tab==="set"&&changed&&!(f&&/INPUT|TEXTAREA/.test(f.tagName)))view();}
+function sharedLine(){if(!user)return "Sign in to share your keys and settings with your other devices.";if(keyErr)return keyErr;if(!cloudKeys)return "Checking your shared settings…";
+ const h=k=>{const c=Object.assign({},cloudKeys,pend())[k];return c&&c!=="-"?"yes":"not added yet";};return "Shared across your devices: Gemini key "+h("edith-brain-key")+", search key "+h("edith-tavily-key")+", voice "+h("edith-rt-voice")+".";}
 function persist(){ls("edith-state",JSON.stringify(S));if(fs&&user){fs.setDoc(fs.doc(fs.db,"users",user.uid,"edith","state"),clone(S)).catch(()=>setLink("Sync failed"));}}
 function saveChat(){ls("edith-chat",JSON.stringify(chat.slice(-40)));}
 function linkLabel(){return sync==="on"?"Synced":sync==="out"?"Sign in":"Local only";}
@@ -219,7 +228,7 @@ function viewRaw(){
   v.innerHTML=h;return;}
  const st={off:fbErr?"Firebase couldn’t load: "+esc(fbErr):"Not set up. Running local-only on this device.",out:"Firebase is ready. Sign in to sync your devices.",on:"Signed in as "+(user&&user.email?esc(user.email):"you")+". Syncing."}[sync];
  v.innerHTML='<div class="scroll"><div class="dg">'+
-  '<section class="pn"><h3>Account and sync <small style="opacity:.6;font-weight:400">· page version '+BUILD+'</small></h3><div class="r"><span class="g">'+st+'</span>'+(sync==="out"?'<button class="p" data-act="signin">Sign in with Google</button>':'')+(sync==="on"?'<button class="s" data-act="signout">Sign out</button>':'')+'</div></section>'+
+  '<section class="pn"><h3>Account and sync <small style="opacity:.6;font-weight:400">· page version '+BUILD+'</small></h3><div class="r"><span class="g">'+st+'</span>'+(sync==="out"?'<button class="p" data-act="signin">Sign in with Google</button>':'')+(sync==="on"?'<button class="s" data-act="signout">Sign out</button>':'')+'</div><p class="empty" id="sharedst" role="status">'+esc(sharedLine())+'</p></section>'+
   '<section class="pn"><h3>Firebase connection</h3>'+(ls("edith-fb-config")?'<div class="r"><span class="g">This device is connected<small>Copy the setup code to use it on another device or send it to Claude. It is a public web config, not a password.</small></span><button class="s" data-act="copycfg">Copy setup code</button></div>':'')+'<label<label class="fld">Paste the config snippet from Firebase<textarea id="fbcfg" rows="4" placeholder="const firebaseConfig = { apiKey: ..." aria-label="Firebase config"></textarea></label><button class="p" data-act="savefb">Save and reload</button><p class="empty">'+(sync==="off"?"Not connected yet.":"Connected.")+' Saved on this device only. Do this once on each device.</p></section>'+
   '<section class="pn"><h3>Brain</h3><p class="empty" style="margin:0 0 8px">Paste your free Gemini key and tap Save. The rest is filled in. Get a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:inherit">aistudio.google.com/apikey</a>.</p><label class="fld">API key<input id="bkey" type="password" value="'+esc(ls("edith-brain-key")||"")+'" autocomplete="off"></label><label class="fld">Server URL<input id="burl" value="'+esc(ls("edith-brain-url")||GEM_URL)+'" inputmode="url"></label><label class="fld">Model name<input id="bmodel" value="'+esc(ls("edith-brain-model")||(ls("edith-brain-url")&&ls("edith-brain-url")!==GEM_URL?"":GEM_MODEL))+'" autocomplete="off"></label><div class="bt"><button class="p" data-act="savebrain">Save and test</button><button class="s" data-act="clearbrain">Turn off</button></div><p class="empty" id="bst" role="status">'+(ls("edith-brain-url")?"On.":"Off. She only knows a few built-in commands.")+' Your keys and voice sync privately to your other devices when you’re signed in.</p></section>'+
   '<section class="pn"><h3>Calendar</h3><div class="r"><span class="g">Use E.D.I.T.H.’s brain for calendar requests<small>'+(ls("edith-cal-smart")==="1"?"On. Needs the VM helper, and falls back to simple mode.":"Off. Simple mode understands dates, times and ranges.")+'</small></span><button class="s" data-act="togglesmart">'+(ls("edith-cal-smart")==="1"?"Turn off":"Turn on")+'</button></div></section>'+
@@ -231,7 +240,7 @@ const PERSONA="You are E.D.I.T.H., a personal AI assistant. You have no tools ri
 async function saveBrain(){const say=x=>{const e=$("bst");if(e)e.textContent=x;},u=$("burl").value.trim().replace(/\/+$/,""),k=$("bkey").value.trim(),mdl=$("bmodel").value.trim();
  if(!u){say("Add a server URL first.");return;}
  if(u===GEM_URL&&!k){say("Paste your Gemini key first.");return;}
- ls("edith-brain-url",u);ls("edith-brain-key",k);ls("edith-brain-model",mdl);shareKeys();
+ setShared({"edith-brain-url":u,"edith-brain-key":k||"-","edith-brain-model":mdl||"-"});
  if(/edith\.agent/.test(u)){say("Saved. Using the helper on your VM.");return;}
  say("Testing…");
  try{const b={messages:[{role:"user",content:"Reply with the single word: ready"}]};if(mdl)b.model=mdl;
@@ -534,17 +543,19 @@ $("view").addEventListener("click",e=>{
  if(a==="signout"){fs.signOut(fs.auth);return;}
  if(a==="clearchat"){chat=[];saveChat();setLink("Chat cleared");setTimeout(()=>setLink(),2500);return;}
  if(a.startsWith("box")){boxAct(a);return;}
- if(a==="websw"){if(call)call.end();ls("edith-web",webOn()?"0":"1");view();return;}
- if(a==="websave"){const k=$("webk").value.trim(),say=x=>{const e=$("tvst");if(e)e.textContent=x;};ls("edith-tavily-key",k);if(!k||webKey().tavily||webKey().serper)shareKeys();
+ if(a==="websw"){if(call)call.end();setShared({"edith-web":webOn()?"0":"1"});view();return;}
+ if(a==="websave"){let k=$("webk").value.trim();const say=x=>{const e=$("tvst");if(e)e.textContent=x;},c=cloudKeys&&cloudKeys["edith-tavily-key"];
+  if(!k&&c&&c!=="-"){k=c;$("webk").value=c;} /* an empty box never wipes the shared key */
+  ls("edith-tavily-key",k);if(webKey().tavily||webKey().serper)setShared({"edith-tavily-key":k});
   if(k&&!webKey().tavily&&!webKey().serper){ls("edith-tavily-key","");$("webk").value="";say("That wasn’t a search key, so I cleared it. Tavily keys start with tvly-. Tap Save and test again to try without one.");return;}
   say("Testing…");webSearch({query:"Brisbane news today",topic:"news"}).then(j=>say(j.results.length?"Working"+(webKey().serper?" with Serper":webKey().tavily?" with your Tavily key":" without a key")+". Latest found: "+j.results[0].title:"Connected, but nothing came back."),e=>say(e.message));return;}
- if(a==="rtsw"){if(call)call.end();ls("edith-rt",rtOn()?"0":"1");view();return;}
- if(a==="rtcal"){if(call)call.end();ls("edith-rt-cal",rtCal()?"0":"1");view();return;}
- if(a==="rtvoice"){ls("edith-rt-voice",b.dataset.v);ls("edith-rt-vname",b.dataset.n||"");shareKeys();view();hearVoice();return;}
+ if(a==="rtsw"){if(call)call.end();setShared({"edith-rt":rtOn()?"0":"1"});view();return;}
+ if(a==="rtcal"){if(call)call.end();setShared({"edith-rt-cal":rtCal()?"0":"1"});view();return;}
+ if(a==="rtvoice"){setShared({"edith-rt-voice":b.dataset.v,"edith-rt-vname":b.dataset.n||"-"});view();hearVoice();return;}
  if(a==="rtfind"){voiceQ[b.dataset.k]=voiceQ[b.dataset.k]===b.dataset.v&&b.dataset.k!=="language_code"?"":b.dataset.v;findVoices();return;}
  if(a==="rtmore"){findVoices(true);return;}
- if(a==="rtstyle"){ls("edith-rt-style",$("rtsty").value.trim().slice(0,300));shareKeys();view();hearVoice();return;}
- if(a==="clearbrain"){["edith-brain-url","edith-brain-key","edith-brain-model"].forEach(k=>ls(k,""));shareKeys();view();return;}
+ if(a==="rtstyle"){setShared({"edith-rt-style":$("rtsty").value.trim().slice(0,300)||"-"});view();hearVoice();return;}
+ if(a==="clearbrain"){setShared({"edith-brain-url":"-","edith-brain-key":"-","edith-brain-model":"-"});view();return;}
  if(a==="savebrain"){saveBrain();return;}
  if(a==="savefb"){const t=$("fbcfg").value,c={};["apiKey","authDomain","projectId","appId"].forEach(k=>{const m=t.match(new RegExp(k+"\\s*:\\s*[\"']([^\"']+)[\"']"));if(m)c[k]=m[1];});if(Object.keys(c).length<4){addMsg("a","I couldn’t find all four values (apiKey, authDomain, projectId, appId). Paste the whole snippet from Firebase.");return;}ls("edith-fb-config",JSON.stringify(c));location.reload();return;}
  if(a==="copycfg"){let txt="";try{const o=JSON.parse(ls("edith-fb-config"));txt="const firebaseConfig = {\n"+Object.keys(o).map(k=>"  "+k+': "'+o[k]+'"').join(",\n")+"\n};";}catch(e){}
@@ -574,10 +585,11 @@ const app=A.initializeApp(CONFIG),auth=Au.getAuth(app),db=F.getFirestore(app);
 fs={auth,db,doc:F.doc,setDoc:F.setDoc,deleteDoc:F.deleteDoc,collection:F.collection,onSnapshot:F.onSnapshot,signInWithPopup:Au.signInWithPopup,signInWithRedirect:Au.signInWithRedirect,GoogleAuthProvider:Au.GoogleAuthProvider,signOut:Au.signOut};
 sync="out";setLink();
 Au.onAuthStateChanged(auth,u=>{user=u;if(unsub){unsub();unsub=null;}
- if(!u){sync="out";setLink();if(cstore)cstore.attach(null,null);if(tab==="set")view();return;}
+ if(!u){if(unkeys){unkeys();unkeys=null;}cloudKeys=null;sync="out";setLink();if(cstore)cstore.attach(null,null);if(tab==="set")view();return;}
  sync="on";setLink();if(cstore)cstore.attach(fs,u);
  unsub=F.onSnapshot(F.doc(db,"users",u.uid,"edith","state"),snap=>{if(snap.metadata.hasPendingWrites)return;
-  if(snap.exists()){S=noDemo(Object.assign(clone(DEF),snap.data()));ls("edith-state",JSON.stringify(S));mergeKeys();refresh();}else shareKeys();},()=>setLink("Sync error"));
+  if(snap.exists()){S=noDemo(Object.assign(clone(DEF),snap.data()));ls("edith-state",JSON.stringify(S));delete S.dev;refresh();}else persist();},()=>setLink("Sync error"));
+ if(unkeys)unkeys();cloudKeys=null;unkeys=F.onSnapshot(F.doc(db,"users",u.uid,"edith","keys"),{includeMetadataChanges:true},s=>{if(!s.metadata.hasPendingWrites&&!s.metadata.fromCache){gotKeys(s.exists()?s.data():{});if(tab==="set"){const e=$("sharedst");if(e)e.textContent=sharedLine();}}},()=>{keyErr="Couldn’t read your shared settings.";});
  if(tab==="set")view();});
 }catch(e){fbErr=String(e&&e.message||e).slice(0,140);setLink();if(tab==="set")view();}}
 </script>
