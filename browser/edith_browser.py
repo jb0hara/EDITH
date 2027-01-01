@@ -2,8 +2,9 @@
 """E.D.I.T.H.'s browser helper.
 Watches one private mailbox in Firestore for commands from the E.D.I.T.H. page, carries them out in
 Blood Browser and posts back what the page shows. It only makes outgoing connections: no port is opened.
-It holds no passwords or AI keys. Python standard library only."""
-import http.client, json, os, re, select, subprocess, sys, time, urllib.parse
+Saved logins are read from a root-only file, typed only on the site they were saved for, and never sent to the
+page, the mailbox or the AI. The browser itself runs as another user that cannot read them. Standard library only."""
+import http.client, json, os, pwd, re, select, subprocess, sys, time, urllib.parse
 
 PROJECT = os.environ.get("EDITH_PROJECT", "edith-1eb7b")
 BOX = os.environ["EDITH_BOX"]
@@ -14,20 +15,48 @@ IDLE, BUSY, BUSY_FOR, CLOSE_AFTER, FRESH = 8.0, 0.6, 240, 600, 60
 TEXT, CONTROLS = 3500, 70
 
 # Final steps need the person's yes. Sign-ins and payments are refused outright.
-NEVER = re.compile(r"pass(word|code|phrase)|\bpin\b|card (number|no)|credit card|debit card|\bcv[vc]\b|security code|expiry|account number|\bbsb\b|one.?time|verification code|tax file|medicare|passport", re.I)
-LOGIN = re.compile(r"\b(log ?in|sign ?in|pay|pay now|purchase|buy|buy now|place (my |your )?order|complete (order|purchase)|donate|transfer)\b", re.I)
+NEVER = re.compile(r"pass(word|code|phrase)|\bpin\b|card (number|no)|credit card|debit card|\bcv[vc]\b|security code|expiry|account number|\bbsb\b|tax file|medicare|passport", re.I)
+PAY = re.compile(r"\b(pay|pay now|purchase|buy|buy now|place (my |your )?order|complete (order|purchase)|donate|transfer)\b", re.I)
+CODE = re.compile(r"one.?time|verification|\bcode\b|\botp\b", re.I)
+VAULT = os.environ.get("EDITH_LOGINS", "/etc/edith-browser/logins.json")
+RUNAS = os.environ.get("EDITH_BROWSER_USER", "edithweb")
+TEST = os.environ.get("EDITH_TEST") == "1"
 ASK = re.compile(r"\b(book|reserve|confirm|submit|send|post|publish|register|sign ?up|subscribe|join|apply|enrol|order|check ?out|delete|remove|cancel|unsubscribe|accept|agree|finish|complete|save|upload|request|enquir|call ?back|create)", re.I)
 SEARCHY = re.compile(r"search|find|filter|where|suburb|location|keyword|query|destination|\bq\b", re.I)
 
 
+def logins():
+    try:
+        with open(VAULT) as f: return json.load(f)
+    except FileNotFoundError: return {}
+
+
+def mask(o):
+    """Whatever a page does, a saved password never leaves this machine in a reply."""
+    s = json.dumps(o)
+    for v in logins().values():
+        for form in {v["password"], urllib.parse.quote(v["password"], safe=""), urllib.parse.quote_plus(v["password"])}:
+            if len(form) > 3: s = s.replace(json.dumps(form)[1:-1], "[hidden]")
+    return json.loads(s)
+
+
+def as_browser_user():
+    if os.geteuid() == 0:
+        u = pwd.getpwnam(RUNAS); os.setgroups([]); os.setgid(u.pw_gid); os.setuid(u.pw_uid)
+
+
 class Browser:
     def __init__(self):
-        self.p, self.n, self.used = None, 0, 0.0
+        self.p, self.n, self.used, self.locked = None, 0, 0.0, False
 
-    def start(self):
-        self.stop()
-        self.p = subprocess.Popen([BIN, "mcp"] + EXTRA, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  env={"HOME": os.environ.get("HOME", "/tmp"), "PATH": "/usr/bin:/bin"}, cwd="/tmp")
+    def start(self, origin="", password=""):
+        """With a password, the browser is started fresh and may use it only on that exact address. Once it has been used,
+        the browser itself hides it and switches off page scripting for us, so `locked` means: read pages without scripts."""
+        self.stop(); self.locked = bool(password)
+        env = {"HOME": os.environ.get("HOME", "/tmp"), "PATH": "/usr/bin:/bin"}
+        if password: env["EDITH_SITE_LOGIN"] = password
+        self.p = subprocess.Popen([BIN, "mcp"] + EXTRA + (["--secret", "EDITH_SITE_LOGIN=" + origin] if password else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  env=env, cwd="/tmp", preexec_fn=as_browser_user)
         self.buf = b""
         self.rpc("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "edith", "version": "1"}}, 20)
         self.write({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
@@ -35,7 +64,7 @@ class Browser:
     def stop(self):
         if self.p:
             self.p.kill(); self.p.wait()
-        self.p = None
+        self.p = None; self.locked = False
 
     def write(self, o):
         self.p.stdin.write((json.dumps(o) + "\n").encode()); self.p.stdin.flush()
@@ -77,6 +106,17 @@ class Browser:
             return ""
 
 
+    def where(self):
+        m = re.search(r"^\* \S+ (\S+) ?(.*)$", self.call("tabs", limit=20000), re.M)
+        return (m.group(1), m.group(2)) if m else ("", "")
+
+    def text(self, limit):
+        if self.locked:
+            return self.call("markdown", limit=min(limit, 64000))
+        t = str(self.js("((document.querySelector('main,[role=main],article')||document.body||{}).innerText||'').slice(0,%d)" % limit))
+        return t if len(t) >= 200 else str(self.js("((document.body||{}).innerText||'').slice(0,%d)" % limit))
+
+
 B = Browser()
 
 
@@ -85,10 +125,7 @@ def controls():
 
 
 def page():
-    url, title = str(B.js("location.href")), str(B.js("document.title"))
-    text = str(B.js("((document.querySelector('main,[role=main],article')||document.body||{}).innerText||'').slice(0,20000)"))
-    if len(text) < 200:
-        text = str(B.js("((document.body||{}).innerText||'').slice(0,20000)"))
+    (url, title), text = B.where(), B.text(20000)
     text = re.sub(r"\s*\n\s*", "\n", text).strip()
     c = [re.sub(r' (id|class|name|action)="[^"]*"', "", l)[:150] for l in controls() if " disabled" not in l]
     forms = [l for l in c if " link " not in l]
@@ -110,6 +147,47 @@ def settle():
     time.sleep(0.8)
 
 
+def site():
+    """The saved login for the page that is open now, or None. Needs https and the same site."""
+    u = urllib.parse.urlsplit(B.where()[0]); h = (u.hostname or "").lower()
+    if u.scheme != "https" and not TEST: return h, None, None
+    for k, v in logins().items():
+        if h == k or h.endswith("." + k): return h, k, v
+    return h, None, None
+
+
+def login(ok):
+    h, k, v = site()
+    if not v: return {"no_saved_login": h, "next": "No login is saved for this site. The user can add one in Termius with: sudo edith-login add"}
+    if not ok: return {"needs_yes": f"log in to {k} as {v['user']}"}
+    c = controls()
+    if sum('type="password"' in l for l in c) > 1: return {"stopped": "This looks like a new-account or change-password form, so nothing was typed."}
+    here = B.where()[0]; u = urllib.parse.urlsplit(here)
+    B.start(f"{u.scheme}://{u.netloc}", v["password"])  # fresh browser, password allowed on this address only
+    B.call("goto", wait=45, url=here, timeoutMs=30000); settle()
+    sent_user = False
+    for step in range(3):
+        if site()[1] != k: return {"stopped": "The page moved to a different website, so nothing more was typed.", "page": page()}
+        c = [l for l in controls() if " disabled" not in l]
+        pw = [i for i, l in enumerate(c) if 'type="password"' in l]
+        if len(pw) > 1: return {"stopped": "This looks like a new-account or change-password form, so nothing was typed."}
+        boxes = [l for l in (c[:pw[0]] if pw else c) if " textbox " in l and not CODE.search(l)]
+        named = [l for l in boxes if re.search(r'type="email"|e-?mail|user|login|member|account', l, re.I)]
+        who = (named or (boxes if pw else []))[-1:]
+        if who and not sent_user:
+            B.call("fill", ref=who[0].split(" ", 1)[0], value=v["user"]); sent_user = True
+        if pw:
+            ref = c[pw[0]].split(" ", 1)[0]
+            if site()[1] != k: return {"stopped": "The page moved to a different website, so the password was not typed."}
+            B.call("fill", ref=ref, secret="EDITH_SITE_LOGIN"); B.call("press", ref=ref, key="Enter"); time.sleep(3)
+            r = page(); r["login_sent"] = True
+            r["password_box_still_showing"] = any('type="password"' in l for l in controls())
+            return r
+        if not who: return {"stopped": "No login boxes found on this page. Open the site's login page first."}
+        B.call("press", ref=who[0].split(" ", 1)[0], key="Enter"); time.sleep(2.5)
+    return {"stopped": "The password box never appeared."}
+
+
 def run(tool, a, ok):
     if tool == "ping":
         return {"ready": True}
@@ -125,25 +203,29 @@ def run(tool, a, ok):
         q = str(a.get("text", "")).lower().strip()
         if not q:
             raise RuntimeError("Nothing to look for.")
-        text = str(B.js("((document.body||{}).innerText||'').slice(0,300000)"))
+        text = B.text(60000) if B.locked else str(B.js("((document.body||{}).innerText||'').slice(0,300000)"))
         hits = [re.sub(r"\s+", " ", text[max(0, m.start() - 150):m.start() + 350]) for m in list(re.finditer(re.escape(q), text.lower()))[:5]]
         return {"text_matches": hits, "controls": [l[:150] for l in controls() if q in l.lower()][:15]}
+    if tool == "login":
+        return login(ok)
     line = find(str(a.get("ref", "")))
     form_words = line
     if tool == "click":
         name = line
-        if re.search(r'type="password"', line) or LOGIN.search(name) and " link " not in name:
-            return {"refused": line[:120], "why": "Signing in and paying are switched off. The user has to do that themselves."}
+        if re.search(r'type="password"', line) or (PAY.search(name) and " link " not in name):
+            return {"refused": line[:120], "why": "Paying is switched off. The user has to do that themselves."}
         if " link " not in line and ASK.search(name) and not ok:
             return {"needs_yes": line[:120]}
-        before = str(B.js("location.href"))
+        before = B.where()[0]
         B.call("click", ref=a["ref"]); settle()
         r = page(); r["moved"] = r["url"] != before[:300]
         return r
     if tool == "type":
         v = str(a.get("value", ""))[:500]
         if re.search(r'type="password"', line) or NEVER.search(form_words) or re.search(r"(?:\d[ -]?){13,19}", v):
-            return {"refused": line[:120], "why": "Passwords, card numbers and ID numbers are never typed."}
+            return {"refused": line[:120], "why": "Passwords, card numbers and ID numbers are never typed this way. For a saved login, use browser_login."}
+        if CODE.search(line) and not ok:
+            return {"needs_yes": "enter a code in: " + line[:100]}
         B.call("fill", ref=a["ref"], value=v)
         if a.get("enter"):
             if not (" searchbox " in line or SEARCHY.search(line)) and not ok:
@@ -208,9 +290,9 @@ def main():
                 if time.time() - float(c.get("at") or 0) / 1000 < FRESH:
                     active = time.time()
                     try:
-                        out = {"result": run(c.get("tool", ""), json.loads(c.get("args") or "{}"), c.get("ok") == "1")}
+                        out = {"result": mask(run(c.get("tool", ""), json.loads(c.get("args") or "{}"), c.get("ok") == "1"))}
                     except Exception as e:
-                        out = {"error": str(e)[:300]}
+                        out = mask({"error": str(e)[:300]})
                     m.put("res", id=i, body=json.dumps(out)[:60000], at=str(int(time.time() * 1000)))
                     active = time.time(); continue
             if B.p and time.time() - B.used > CLOSE_AFTER: B.stop()

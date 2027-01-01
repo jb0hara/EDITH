@@ -6,6 +6,8 @@ BOX="${1:-}"
 [ -d ~/.oci ] && { echo "This looks like the OLD machine (it holds your Oracle key). Use edith-browser instead."; exit 1; }
 [ -x /usr/local/bin/blood-browser ] || { echo "Blood Browser isn't installed on this machine yet."; exit 1; }
 id edithweb >/dev/null 2>&1 || sudo useradd -r -m -s /usr/sbin/nologin edithweb
+sudo install -d -m 700 /etc/edith-browser; sudo install -d -m 750 -o edithweb -g edithweb /var/lib/edith-browser
+L=$(mktemp); curl -fsSL https://raw.githubusercontent.com/jb0hara/EDITH/main/browser/edith_login.py -o "$L"; python3 -m py_compile "$L"; sudo install -m 755 "$L" /usr/local/sbin/edith-login; rm -f "$L"
 T=$(mktemp); curl -fsSL https://raw.githubusercontent.com/jb0hara/EDITH/main/browser/edith_browser.py -o "$T"; python3 -m py_compile "$T"
 sudo install -D -m 644 "$T" /opt/edith-browser/edith_browser.py; rm -f "$T"
 printf 'EDITH_BOX=%s\n' "$BOX" | sudo tee /etc/edith-browser.env >/dev/null; sudo chmod 600 /etc/edith-browser.env
@@ -15,10 +17,11 @@ Description=EDITH browser helper
 After=network-online.target
 Wants=network-online.target
 [Service]
-User=edithweb
+# The helper needs root only to read the saved logins; the browser it starts runs as edithweb and cannot.
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL
 EnvironmentFile=/etc/edith-browser.env
 Environment=HOME=/var/lib/edith-browser
-StateDirectory=edith-browser
+ReadWritePaths=/var/lib/edith-browser
 ExecStart=/usr/bin/python3 /opt/edith-browser/edith_browser.py
 Restart=always
 RestartSec=10
