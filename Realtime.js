@@ -32,6 +32,7 @@ export function startCall(o) {
     try { ctx.close(); } catch (e) {}
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
     document.removeEventListener("visibilitychange", wakeUp);
+    try { navigator.mediaDevices.removeEventListener("devicechange", swap); } catch (e) {}
     o.onEnd(msg || "");
   }
   function wakeUp() { if (!document.hidden && !ended && ctx.state !== "running") ctx.resume().catch(() => {}); }
@@ -122,11 +123,41 @@ export function startCall(o) {
     done = false;
   }
 
+  /* ---- microphone: the chosen one if it is connected (earphones, audio glasses), otherwise whatever the device picks ---- */
+  let src = null, lastEye = 0, swapping = false;
+  const picture = url => send({ realtimeInput: { video: { data: url.split(",")[1], mimeType: "image/jpeg" } } });
+  async function openMic() {
+    const a = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, want = o.mic ? o.mic() : "";
+    if (want) { try { const d = (await navigator.mediaDevices.enumerateDevices()).find(x => x.kind === "audioinput" && x.label === want); if (d) return await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ deviceId: { exact: d.deviceId } }, a) }); } catch (e) {} }
+    return navigator.mediaDevices.getUserMedia({ audio: a });
+  }
+  function plug() {
+    if (src) try { src.disconnect(); } catch (e) {}
+    src = ctx.createMediaStreamSource(stream); src.connect(mic);
+    const t = stream.getAudioTracks()[0], s = stream; t.onended = () => { if (s === stream) swap(true); };
+    if (o.onMic) o.onMic(t.label || "");
+  }
+  /* earphones were connected or dropped mid-conversation */
+  async function swap(force) {
+    if (ended || swapping || !mic) return;
+    swapping = true;
+    try {
+      const t = stream.getAudioTracks()[0], want = o.mic ? o.mic() : "", list = await navigator.mediaDevices.enumerateDevices();
+      const better = want && t.label !== want && list.some(d => d.kind === "audioinput" && d.label === want);
+      if (force === true || t.readyState === "ended" || better) {
+        t.onended = null; stream.getTracks().forEach(x => x.stop());
+        const s = await openMic(); if (ended) { s.getTracks().forEach(x => x.stop()); return; }
+        stream = s; plug(); if (ctx.state !== "running") ctx.resume().catch(() => {});
+      }
+    } catch (e) { end("The microphone was disconnected. Tap the ring to start again."); }
+    finally { swapping = false; }
+  }
+
   (async () => {
     state("Connecting");
     if (o.sample) return connect();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      stream = await openMic();
     } catch (e) { return end("I couldn’t reach the microphone. Allow it when asked, or in the iPad’s Settings under Safari, Microphone."); }
     if (ended) { stream.getTracks().forEach(t => t.stop()); return; }
     try {
@@ -135,11 +166,11 @@ export function startCall(o) {
       if (ended) return;
       mic = new AudioWorkletNode(ctx, "edith-mic", { numberOfOutputs: 1 });
       const mute = ctx.createGain(); mute.gain.value = 0;
-      ctx.createMediaStreamSource(stream).connect(mic); mic.connect(mute); mute.connect(ctx.destination);
-      mic.port.onmessage = e => { if (e.data.r > 0.02 && !playing.size) lastVoice = Date.now(); if (ready) send({ realtimeInput: { audio: { data: b64(e.data.b), mimeType: "audio/pcm;rate=16000" } } }); };
+      plug(); navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener("devicechange", swap); mic.connect(mute); mute.connect(ctx.destination);
+      mic.port.onmessage = e => { if (e.data.r > 0.02) { if (!playing.size) lastVoice = Date.now(); if (ready && o.eyes && Date.now() - lastEye > 1000) { lastEye = Date.now(); const im = o.eyes(); if (im) picture(im); } } if (ready) send({ realtimeInput: { audio: { data: b64(e.data.b), mimeType: "audio/pcm;rate=16000" } } }); };
     } catch (e) { return end("The microphone couldn’t start on this device. (" + String(e && e.message || e).slice(0, 100) + ")"); }
     connect();
   })();
 
-  return { end: () => end(""), text: t => { lastVoice = Date.now(); send({ realtimeInput: { text: t } }); }, ready: () => ready };
+  return { end: () => end(""), text: t => { lastVoice = Date.now(); send({ realtimeInput: { text: t } }); }, ready: () => ready, picture, swapMic: () => swap(true) };
 }
